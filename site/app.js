@@ -225,6 +225,10 @@ function openSeat(code) {
     ${c.length ? `<ul>${c.map((x) => `<li><strong>${esc(x.name)}</strong>, ${esc(x.status.toLowerCase())}${x.announced ? ` (${fmt(x.announced)})` : ""}. ${link(x.source)}${x.notes ? `<br><span class="small">${esc(x.notes)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="empty">No candidates announced.</p>`}
     <h4>Timeline</h4>
     ${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}
+    <h4>Can candidates campaign?</h4>
+    <p>${s.campaigning === "allowed" ? "Yes, under rules set by the returning officer."
+      : s.campaigning === "not allowed" ? "No. Candidates can only use the official hustings and candidate statements."
+      : `<span class="empty">Not known.</span>`}</p>
     <h4>How the selection is run</h4>
     <p>${s.method ? esc(s.method) : `<span class="empty">Not published.</span>`}</p>
     ${s.notes ? `<h4>Notes</h4><p>${esc(s.notes)}</p>` : ""}
