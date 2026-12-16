@@ -198,7 +198,7 @@ function renderTable() {
   $("#count").textContent = `${rows.length} of ${DATA.seats.length} seats`;
   const html = rows.slice(0, state.shown).map((s) => {
     const c = candBySeat.get(s.code) || [];
-    const cands = s.selected ? esc(s.selected) : c.length ? `${c.length} declared` : `<span class="small">None yet</span>`;
+    const cands = s.selected ? esc(s.selected) : c.length ? `${c.length} candidate${c.length === 1 ? "" : "s"}` : `<span class="small">None yet</span>`;
     const nd = nextDate(s);
     const open = state.open.has(s.code);
     return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
