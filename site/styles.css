@@ -94,8 +94,7 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 [data-s="Nominations closed"] { --c: var(--s-2); }
 [data-s="Hustings"] { --c: var(--s-3); }
 [data-s="Ballot open"] { --c: var(--s-4); }
-[data-s="Selected"] { --c: var(--s-5); }
-[data-s="Sitting Green MP"] { --c: var(--s-6); }
+[data-s="Selected"] { --c: var(--s-6); }
 [data-s="Paused"], [data-s="Not standing"] { --c: var(--s-off); }
 .seg, .swatch, .pill::before { background: var(--c); }
 .map path { fill: var(--c); }

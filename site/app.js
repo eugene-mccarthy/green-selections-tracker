@@ -15,7 +15,7 @@ const DATE_LABELS = {
   result: "Result announced",
 };
 const IN_PROGRESS = ["Nominations open", "Nominations closed", "Hustings", "Ballot open"];
-const HAS_CANDIDATE = ["Selected", "Sitting Green MP"];
+const HAS_CANDIDATE = ["Selected"];
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -62,10 +62,10 @@ function renderStats() {
   const seats = DATA.seats;
   const selected = seats.filter((s) => HAS_CANDIDATE.includes(s.status)).length;
   const progress = seats.filter((s) => IN_PROGRESS.includes(s.status)).length;
-  const announced = DATA.candidates.filter((c) => !["Elected MP", "By-election candidate"].includes(c.status)).length;
+  const announced = DATA.candidates.length;
   const soon = upcomingEvents().length;
   const tiles = [
-    [selected, `of ${seats.length}`, "seats have a Green candidate selected, including sitting MPs"],
+    [selected, `of ${seats.length}`, "seats have chosen their Green candidate"],
     [progress, "", "selections under way now"],
     [announced, "", "people announced as seeking or winning selection"],
     [soon, "", `selection dates in the next ${CONFIG.upcomingDays} days`],

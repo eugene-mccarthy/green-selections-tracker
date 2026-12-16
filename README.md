@@ -1,6 +1,6 @@
 # Green selections tracker
 
-A public dashboard of Green Party of England and Wales candidate selections for Westminster: every seat, who has been announced, who has won, and the nomination, hustings and ballot dates where they're public. Unofficial.
+A public dashboard of Green Party of England and Wales candidate selections for the next general election: every seat, who has been announced, who has won, and the nomination, hustings and ballot dates where they're public. Unofficial.
 
 ## How it fits together
 
@@ -34,6 +34,7 @@ GitHub Pages: site/index.html
 
 - Only add what has been announced publicly, with a link in Source.
 - Dates are YYYY-MM-DD.
+- Selections for the next general election only. Past results and sitting MPs are not recorded.
 - Seat status and candidate status come from the dropdowns. The build script warns about anything it doesn't recognise.
 
 ## Credits

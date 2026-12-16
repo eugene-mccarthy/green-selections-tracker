@@ -1,5 +1,7 @@
 """Build site/data/data.json from the tracker Google Sheet.
 
+The tracker covers selections for the next general election only.
+
 Reads the Seats and Candidates tabs as CSV. Set these environment variables:
   SEATS_CSV_URL       CSV link for the Seats tab
   CANDIDATES_CSV_URL  CSV link for the Candidates tab
@@ -26,11 +28,10 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 SEAT_STATUSES = [
     "No news yet", "Nominations open", "Nominations closed", "Hustings",
-    "Ballot open", "Selected", "Sitting Green MP", "Paused", "Not standing",
+    "Ballot open", "Selected", "Paused", "Not standing",
 ]
 CAND_STATUSES = [
     "Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn",
-    "Elected MP", "By-election candidate",
 ]
 DATE_FIELDS = {
     "Nominations open": "nomOpen",
