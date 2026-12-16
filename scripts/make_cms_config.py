@@ -123,8 +123,23 @@ collections:
         options: ["Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn"]
 {date("announced", "Announced")}
       - name: source
-        label: Source link
+        label: Announcement link
         widget: string
+        pattern: ["^https?://", "Must be a link starting http:// or https://"]
+      - name: social
+        label: Social media profile
+        widget: string
+        required: false
+        hint: "Their campaign or personal profile, e.g. https://www.instagram.com/name/"
+        pattern: ["^https?://", "Must be a link starting http:// or https://"]
+      - name: greensOrganise
+        label: Endorsed by Greens Organise
+        widget: boolean
+        default: false
+      - name: greensOrganiseSource
+        label: Greens Organise endorsement link
+        widget: string
+        required: false
         pattern: ["^https?://", "Must be a link starting http:// or https://"]
       - name: notes
         label: Notes

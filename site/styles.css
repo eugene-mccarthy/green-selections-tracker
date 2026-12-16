@@ -124,10 +124,16 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 table.seats { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .seats th { text-align: left; font-size: .8rem; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border); padding: .5rem .75rem .5rem 0; white-space: nowrap; }
 .seats td { border-bottom: 1px solid var(--grid); padding: .6rem .75rem .6rem 0; vertical-align: top; }
-.seats tbody tr { cursor: pointer; }
-.seats tbody tr:hover { background: var(--surface-0); }
-.seats td:first-child button { all: unset; font-weight: 600; cursor: pointer; }
-.seats td:first-child button:focus-visible { outline: 2px solid var(--focus); }
+.seats tbody th { text-align: left; font-weight: 600; font-size: .95rem; color: var(--text-primary); white-space: normal; border-bottom: 1px solid var(--grid); padding: .6rem .75rem .6rem 0; vertical-align: top; }
+.seat-row { cursor: pointer; }
+.seat-row:hover, .seat-row.is-open { background: var(--surface-0); }
+.seat-row.is-open th, .seat-row.is-open td { border-bottom-color: transparent; }
+.seat-row button { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: .5rem; }
+.seat-row button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chev { width: .45rem; height: .45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; flex: none; position: relative; top: -.1rem; }
+.is-open .chev { transform: rotate(45deg); }
+.seat-detail > td { background: var(--surface-0); padding: 0 1rem 1.25rem 1.45rem; }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .more { padding: .75rem 0 0; }
 .more button { font: inherit; padding: .5rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
 
@@ -153,3 +159,18 @@ dialog ul { margin: 0; padding-left: 1.1rem; }
 @media (forced-colors: active) {
   .seg, .swatch, .pill::before { forced-color-adjust: none; }
 }
+
+/* Seat details (accordion and dialog) */
+.detail h4 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.detail > h4:first-child { margin-top: .25rem; }
+.detail dl { display: grid; grid-template-columns: 9rem 1fr; gap: .3rem 1rem; margin: 0; font-size: .95rem; }
+.detail dt { color: var(--text-secondary); }
+.detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.detail p { margin: 0 0 .5rem; max-width: 48rem; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0 var(--space); }
+.cands { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.cand { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: .65rem .85rem; display: grid; gap: .2rem; }
+.cand .small { margin: 0; }
+.cand-links { font-size: .9rem; }
+.go { font-size: .8rem; color: var(--text-secondary); }
+.go.yes { color: var(--accent); font-weight: 600; }

@@ -25,7 +25,7 @@ const fmtShort = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { 
 const safeUrl = (u) => /^https?:\/\//.test(u || "") ? u : "";
 
 let DATA, HEX, bySeat, candBySeat;
-const state = { q: "", status: "", region: "", news: false, shown: CONFIG.pageSize };
+const state = { q: "", status: "", region: "", news: true, shown: CONFIG.pageSize, open: new Set() };
 
 async function load() {
   const [data, hex] = await Promise.all([
@@ -192,14 +192,16 @@ function renderTable() {
   $("#count").textContent = `${rows.length} of ${DATA.seats.length} seats`;
   const html = rows.slice(0, state.shown).map((s) => {
     const c = candBySeat.get(s.code) || [];
-    const cands = s.selected ? esc(s.selected) : c.length ? c.map((x) => esc(x.name)).join(", ") : `<span class="small">None yet</span>`;
+    const cands = s.selected ? esc(s.selected) : c.length ? `${c.length} declared` : `<span class="small">None yet</span>`;
     const nd = nextDate(s);
-    return `<tr data-code="${s.code}">
-      <td><button type="button" data-code="${s.code}">${esc(s.name)}</button></td>
+    const open = state.open.has(s.code);
+    return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
+      <th scope="row"><button type="button" aria-expanded="${open}" aria-controls="d-${s.code}" data-toggle="${s.code}"><span class="chev" aria-hidden="true"></span>${esc(s.name)}</button></th>
       <td><span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></td>
       <td>${cands}</td>
       <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
-      <td>${esc(s.region)}</td></tr>`;
+      <td>${esc(s.region)}</td></tr>
+    <tr class="seat-detail" id="d-${s.code}"${open ? "" : " hidden"}><td colspan="5">${open ? seatDetail(s, { heading: false }) : ""}</td></tr>`;
   }).join("");
   $("#rows").innerHTML = html || `<tr><td colspan="5" class="empty">No seats match.</td></tr>`;
   const old = document.querySelector(".more"); if (old) old.remove();
@@ -212,36 +214,78 @@ function renderTable() {
   }
 }
 
-function openSeat(code) {
-  const s = bySeat.get(code); if (!s) return;
-  const c = candBySeat.get(code) || [];
+const link = (u, t = "Source") => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "";
+
+function socialLabel(u) {
+  try {
+    const url = new URL(u);
+    const host = url.hostname.replace(/^www\./, "");
+    const site = { "instagram.com": "Instagram", "x.com": "X", "twitter.com": "X", "bsky.app": "Bluesky",
+      "facebook.com": "Facebook", "tiktok.com": "TikTok", "threads.net": "Threads", "linkedin.com": "LinkedIn" }[host];
+    const handle = url.pathname.split("/").filter(Boolean).pop();
+    return site ? (handle && host !== "linkedin.com" ? `@${handle.replace(/^@/, "")} on ${site}` : site) : host;
+  } catch { return "Profile"; }
+}
+
+function candidateItem(x) {
+  const go = x.greensOrganise
+    ? `<span class="go yes">Endorsed by Greens Organise</span>${x.greensOrganiseSource ? " " + link(x.greensOrganiseSource) : ""}`
+    : `<span class="go">Greens Organise: not endorsed</span>`;
+  return `<li class="cand">
+    <div class="cand-head"><strong>${esc(x.name)}</strong> <span class="small">${esc(x.status)}${x.announced ? `, announced ${fmt(x.announced)}` : ""}</span></div>
+    <div class="cand-links">${x.social ? link(x.social, esc(socialLabel(x.social))) : ""}${x.source && x.source !== x.social ? ` · ${link(x.source, "Announcement")}` : ""}</div>
+    <div class="cand-go">${go}</div>
+    ${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ""}
+  </li>`;
+}
+
+function seatDetail(s, { heading = true } = {}) {
+  const c = candBySeat.get(s.code) || [];
   const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}</dd>`).join("");
-  const link = (u, t = "Source") => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "";
-  $("#d-body").innerHTML = `
-    <h3 id="d-title">${esc(s.name)}</h3>
-    <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>
+  const camp = s.campaigning === "allowed" ? "Yes, under rules set by the returning officer."
+    : s.campaigning === "not allowed" ? "No. Candidates can only use the official hustings and candidate statements."
+    : `<span class="empty">Not known.</span>`;
+  return `<div class="detail">
+    ${heading ? `<h3 id="d-title">${esc(s.name)}</h3>
+    <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>` : ""}
     ${s.selected ? `<h4>Selected candidate</h4><p>${esc(s.selected)}</p>` : ""}
     <h4>Candidates</h4>
-    ${c.length ? `<ul>${c.map((x) => `<li><strong>${esc(x.name)}</strong>, ${esc(x.status.toLowerCase())}${x.announced ? ` (${fmt(x.announced)})` : ""}. ${link(x.source)}${x.notes ? `<br><span class="small">${esc(x.notes)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="empty">No candidates announced.</p>`}
-    <h4>Timeline</h4>
-    ${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}
-    <h4>Can candidates campaign?</h4>
-    <p>${s.campaigning === "allowed" ? "Yes, under rules set by the returning officer."
-      : s.campaigning === "not allowed" ? "No. Candidates can only use the official hustings and candidate statements."
-      : `<span class="empty">Not known.</span>`}</p>
-    <h4>How the selection is run</h4>
-    <p>${s.method ? esc(s.method) : `<span class="empty">Not published.</span>`}</p>
+    ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates announced.</p>`}
+    <div class="detail-grid">
+      <div><h4>Timeline</h4>${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}</div>
+      <div><h4>Can candidates campaign?</h4><p>${camp}</p>
+        <h4>How the selection is run</h4><p>${s.method ? esc(s.method) : `<span class="empty">Not published.</span>`}</p></div>
+    </div>
     ${s.notes ? `<h4>Notes</h4><p>${esc(s.notes)}</p>` : ""}
-    ${s.source ? `<p>${link(s.source, "Seat source")}</p>` : ""}`;
+    ${s.source ? `<p>${link(s.source, "Seat source")}</p>` : ""}
+  </div>`;
+}
+
+function openSeat(code) {
+  const s = bySeat.get(code); if (!s) return;
+  $("#d-body").innerHTML = seatDetail(s);
   $("#detail").showModal();
+}
+
+function toggleSeat(code) {
+  const open = !state.open.has(code);
+  open ? state.open.add(code) : state.open.delete(code);
+  const row = document.querySelector(`tr[data-toggle="${code}"]`);
+  const det = document.getElementById("d-" + code);
+  if (!row || !det) return;
+  row.classList.toggle("is-open", open);
+  row.querySelector("button").setAttribute("aria-expanded", open);
+  det.hidden = !open;
+  det.firstElementChild.innerHTML = open ? seatDetail(bySeat.get(code), { heading: false }) : "";
 }
 
 // Shared: open seat from any button with data-code; tooltips from data-tip.
 document.addEventListener("click", (e) => {
+  if (e.target.closest(".seat-detail a")) return;
+  const t = e.target.closest("[data-toggle]");
+  if (t) { toggleSeat(t.dataset.toggle); return; }
   const b = e.target.closest("button[data-code]");
-  if (b) { e.stopPropagation(); openSeat(b.dataset.code); return; }
-  const tr = e.target.closest("tr[data-code]");
-  if (tr) openSeat(tr.dataset.code);
+  if (b) { e.stopPropagation(); openSeat(b.dataset.code); }
 });
 const tip = $("#tip");
 document.addEventListener("pointermove", (e) => {

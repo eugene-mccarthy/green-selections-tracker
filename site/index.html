@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Green selections tracker: candidates for the next general election in England and Wales</title>
   <meta name="description" content="An unofficial tracker of Green Party of England and Wales candidate selections for the next general election: who is standing for selection, who has won, and when nominations and ballots open and close.">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <a class="skip" href="#seats">Skip to the seat list</a>
@@ -59,7 +59,7 @@
         <label>Search <input type="search" id="q" placeholder="Constituency or candidate"></label>
         <label>Status <select id="f-status"><option value="">All statuses</option></select></label>
         <label>Region <select id="f-region"><option value="">All regions</option></select></label>
-        <label class="check"><input type="checkbox" id="f-news"> Only seats with news</label>
+        <label class="check"><input type="checkbox" id="f-news" checked> Only seats with news</label>
       </div>
       <div class="table-wrap">
         <table class="seats">
@@ -90,6 +90,6 @@
   </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 
-  <script src="app.js" type="module"></script>
+  <script src="app.js?v=2" type="module"></script>
 </body>
 </html>

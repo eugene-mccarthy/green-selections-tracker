@@ -143,6 +143,9 @@ def main():
             "status": status,
             "announced": date(d.get("announced"), where),
             "source": url(d.get("source"), where),
+            "social": url(d.get("social"), where),
+            "greensOrganise": bool(d.get("greensOrganise")),
+            "greensOrganiseSource": url(d.get("greensOrganiseSource"), where),
             "notes": clean(d.get("notes")),
         })
     candidates.sort(key=lambda c: (c["announced"], c["name"]))
