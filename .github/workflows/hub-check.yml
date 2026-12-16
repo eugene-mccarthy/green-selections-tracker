@@ -1,7 +1,8 @@
 name: Daily candidate hub check
 
-# Signs in to the members' candidate hub and sends the seat list to the
-# tracker sheet, which puts new or changed selections in its Inbox.
+# Signs in to the members' candidate hub and saves the seat list (status,
+# deadline, campaigning rule; no contact details) to data/hub.json. The
+# tracker sheet fetches that file and puts changes in its Inbox.
 # Logs are public (public repo): the script prints counts only.
 
 on:
@@ -10,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: hub-check
@@ -33,6 +34,11 @@ jobs:
         env:
           GP_EMAIL: ${{ secrets.GP_EMAIL }}
           GP_PASSWORD: ${{ secrets.GP_PASSWORD }}
-          INBOX_WEBHOOK_URL: ${{ secrets.INBOX_WEBHOOK_URL }}
-          INBOX_TOKEN: ${{ secrets.INBOX_TOKEN }}
         run: python scripts/check_hub.py
+      - name: Save changes
+        run: |
+          git add data/hub.json
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Update candidate hub snapshot"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main

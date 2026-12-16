@@ -24,7 +24,8 @@ function onOpen() {
     .addItem('Check feeds every 6 hours', 'installTrigger')
     .addItem('Stop automatic checks', 'removeTriggers')
     .addSeparator()
-    .addItem('Set hub check token', 'setHubToken')
+    .addItem('Check candidate hub now', 'pullHub')
+    .addItem('Check candidate hub every morning', 'installHubTrigger')
     .addToUi();
 }
 
@@ -135,41 +136,35 @@ function parseFeed_(xml) {
 }
 
 /* ------------------------------------------------------------------
- * Members' candidate hub: receiver for the daily GitHub Actions check.
+ * Members' candidate hub.
  *
- * Deploy this script as a web app (Deploy > New deployment > Web app,
- * Execute as: Me, Who has access: Anyone). The GitHub job posts the hub's
- * seat list here with a shared token; anything new or changed goes into
- * the Inbox for a person to approve. Seats and Candidates are never edited.
+ * A daily GitHub Actions job signs in to the hub and saves the seat list
+ * (status, deadline, campaigning rule; no contact details) to data/hub.json
+ * in the public repo. pullHub fetches that file and adds anything new or
+ * changed to the Inbox. Seats and Candidates are never edited.
  * ------------------------------------------------------------------ */
 
 const HUB_URL = 'https://members25.greenparty.org.uk/candidates/';
-
-function setHubToken() {
-  const ui = SpreadsheetApp.getUi();
-  const r = ui.prompt('Hub check token', 'Paste the token Claude gave you (it is also stored in GitHub as INBOX_TOKEN).', ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK) return;
-  PropertiesService.getScriptProperties().setProperty('INBOX_TOKEN', r.getResponseText().trim());
-  ss_().toast('Token saved.');
-}
+const HUB_JSON = 'https://raw.githubusercontent.com/jbrindle18/green-selections-tracker/main/data/hub.json';
 
 function ss_() { return SpreadsheetApp.getActive() || SpreadsheetApp.openById('1bRSqtap60n12CmMHDF4ut0fgW32q42yzgRcUii9ekGg'); }
 
-function doPost(e) {
-  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-  let body;
-  try { body = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'bad JSON' }); }
-  const token = PropertiesService.getScriptProperties().getProperty('INBOX_TOKEN');
-  if (!token || body.token !== token) return out({ ok: false, error: 'bad token' });
-  if (!Array.isArray(body.entries) || body.entries.length > 1000) return out({ ok: false, error: 'bad entries' });
+function pullHub() {
+  const res = UrlFetchApp.fetch(HUB_JSON + '?t=' + Date.now(), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Could not fetch hub.json: HTTP ' + res.getResponseCode());
+  const data = JSON.parse(res.getContentText());
+  if (!Array.isArray(data.entries) || !data.entries.length) throw new Error('hub.json has no entries');
+  const r = applyHubEntries_(data.entries);
+  try { ss_().toast(r.added + ' new Inbox item(s) from the candidate hub.'); } catch (e) {}
+  return r;
+}
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    return out(Object.assign({ ok: true }, applyHubEntries_(body.entries)));
-  } finally {
-    lock.releaseLock();
-  }
+function installHubTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'pullHub')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('pullHub').timeBased().everyDays(1).atHour(9).create();
+  ss_().toast('The candidate hub will be checked every morning between 9 and 10am.');
 }
 
 function applyHubEntries_(entries) {

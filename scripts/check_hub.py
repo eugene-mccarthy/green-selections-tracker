@@ -1,8 +1,9 @@
 """Daily check of the Green Party members' candidate hub.
 
 Signs in with the account in GP_EMAIL / GP_PASSWORD, reads the MP selections
-list, and sends a seat-level summary to the tracker sheet's web app, which adds
-anything new or changed to the Inbox tab for a person to approve.
+list, and writes a seat-level summary to data/hub.json. The tracker sheet's
+Apps Script fetches that file each morning and adds anything new or changed to
+the Inbox tab for a person to approve.
 
 What is sent per selection: constituency, open/closed, deadline date and time,
 and whether candidates may campaign. Returning officers' names and emails are
@@ -13,15 +14,12 @@ and status only, never page text.
 
 Environment:
   GP_EMAIL, GP_PASSWORD   members' site login (GitHub secrets)
-  INBOX_WEBHOOK_URL       the sheet's Apps Script web app URL (secret)
-  INBOX_TOKEN             shared token the web app checks (secret)
-  DRY_RUN=1               parse only; print the parsed seats instead of sending
+  DRY_RUN=1               parse only; print the parsed seats instead of writing
 """
 import json
 import os
 import re
 import sys
-import urllib.request
 
 from playwright.sync_api import TimeoutError as PWTimeout
 from playwright.sync_api import sync_playwright
@@ -97,18 +95,16 @@ def parse(text):
     return out
 
 
-def send(entries, url, token):
-    body = json.dumps({"token": token, "entries": entries}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        reply = r.read().decode("utf-8", "replace")
+def write(entries, path="data/hub.json"):
+    body = json.dumps({"source": HUB, "entries": entries}, ensure_ascii=False, indent=1) + "\n"
     try:
-        result = json.loads(reply)
-    except ValueError:
-        fail("the sheet's web app didn't reply with JSON. Check INBOX_WEBHOOK_URL and that the web app is deployed for 'Anyone'.")
-    if not result.get("ok"):
-        fail(f"the sheet's web app refused the update: {result.get('error', 'unknown error')}")
-    return result
+        if open(path, encoding="utf-8").read() == body:
+            return False
+    except FileNotFoundError:
+        pass
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    return True
 
 
 def main():
@@ -122,12 +118,7 @@ def main():
         for e in entries:
             print(" ", e)
         return
-    url, token = os.environ.get("INBOX_WEBHOOK_URL"), os.environ.get("INBOX_TOKEN")
-    if not url or not token:
-        fail("INBOX_WEBHOOK_URL and INBOX_TOKEN secrets are not set.")
-    result = send(entries, url, token)
-    print(f"Sheet updated: {result.get('added', 0)} new Inbox item(s), {result.get('unmatched', 0)} unmatched seat name(s).")
-
+    print("data/hub.json updated." if write(entries) else "No change since the last check.")
 
 if __name__ == "__main__":
     main()
