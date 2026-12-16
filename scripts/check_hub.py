@@ -169,12 +169,10 @@ def apply(entries, today):
             d = json.load(open(path, encoding="utf-8"))
             old = dict(d)
         except FileNotFoundError:
-            dd = _d.fromisoformat(e["date"])
-            when = f"{dd:%A} {dd.day} {dd:%B %Y}" + (f" at {e['time']}" if e["time"] else "")
             d = {"seat": name, "status": "No news yet", "selected": "", "nomOpen": "", "nomClose": "",
                  "hustings": "", "ballotOpen": "", "ballotClose": "", "result": "", "campaigning": "not known",
                  "method": NEW_METHOD, "source": HUB,
-                 "notes": f"Applications close {when}. Source is the members-only candidate hub.",
+                 "notes": "",
                  "lastChecked": ""}
             old = {}
         st = d.get("status") or "No news yet"

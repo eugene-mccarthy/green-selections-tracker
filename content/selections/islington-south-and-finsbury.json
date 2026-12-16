@@ -1,16 +1,16 @@
 {
  "seat": "Islington South and Finsbury",
- "status": "Ballot open",
+ "status": "Nominations closed",
  "selected": "",
  "nomOpen": "",
  "nomClose": "2026-12-11",
  "hustings": "",
- "ballotOpen": "2026-12-15",
- "ballotClose": "2027-01-04",
+ "ballotOpen": "",
+ "ballotClose": "",
  "result": "",
  "campaigning": "allowed",
  "method": "Local members' ballot after nominations (each applicant needs two local nominators), party due diligence and an interview.",
- "source": "https://www.instagram.com/p/Dg78LQ8IYd7/",
- "notes": "Nominations closed Friday 11 December 2026 (members-only candidate hub). Islington and De Beauvoir Green Party members can vote until 4 January 2027, per candidate Sheridan Kates's post of 15 December 2026; the exact opening date isn't stated.",
+ "source": "https://members25.greenparty.org.uk/candidates/",
+ "notes": "",
  "lastChecked": "2026-12-16"
 }

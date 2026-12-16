@@ -1,7 +1,10 @@
 // Green selections tracker: renders site/data/data.json.
 const CONFIG = {
   // Where the "send a correction" link points (a form, an email, or GitHub issues).
-  correctionsUrl: "https://github.com/jbrindle18/green-selections-tracker/issues/new?template=missing.yml",
+  correctionsUrl: "#suggest",
+  // Google Form the suggestion form posts to (answers land in Joe's Google account).
+  formAction: "https://docs.google.com/forms/d/e/1FAIpQLSdn7-lSdZ2cYkL5gXbe51pSIrzwHip1F1RpgJAZ106i8pGReQ/formResponse",
+  formFields: { kind: "entry.1012794963", seat: "entry.454403350", details: "entry.1912394778", links: "entry.1991194296", email: "entry.824317400" },
   upcomingDays: 30,
   pageSize: 50,
 };
@@ -57,6 +60,7 @@ function render() {
     else contact.replaceWith(document.createTextNode("A corrections form is coming soon."));
   }
 
+  setupSuggest();
   renderStats(); renderProgress(); renderMap(); renderUpcoming(); renderLatest(); setupFilters(); renderTable();
 }
 
@@ -232,34 +236,39 @@ function socialLabel(u) {
 function candidateItem(x) {
   const go = x.greensOrganise
     ? `<span class="go yes">Endorsed by Greens Organise</span>${x.greensOrganiseSource ? " " + link(x.greensOrganiseSource) : ""}`
-    : `<span class="go">Greens Organise: not endorsed</span>`;
+    : "";
   return `<li class="cand">
     <div class="cand-head"><strong>${esc(x.name)}</strong> <span class="small">${esc(x.status)}${x.announced ? `, announced ${fmt(x.announced)}` : ""}</span></div>
     <div class="cand-links">${x.social ? link(x.social, esc(socialLabel(x.social))) : ""}${x.source && x.source !== x.social ? ` · ${link(x.source, "Announcement")}` : ""}</div>
-    <div class="cand-go">${go}</div>
+    ${go ? `<div class="cand-go">${go}</div>` : ""}
     ${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ""}
   </li>`;
+}
+
+const MEGAPHONE = `<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/>`;
+const icon = (extra = "") => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MEGAPHONE}${extra}</svg>`;
+function campaignBadge(c) {
+  if (c === "allowed") return `<span class="camp yes">${icon()}Campaigning allowed</span>`;
+  if (c === "not allowed") return `<span class="camp no" title="Candidates can only use the official hustings and statements">${icon('<path d="M3 3l18 18"/>')}No campaigning</span>`;
+  return "";
 }
 
 function seatDetail(s, { heading = true } = {}) {
   const c = candBySeat.get(s.code) || [];
   const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}</dd>`).join("");
-  const camp = s.campaigning === "allowed" ? "Yes, under rules set by the returning officer."
-    : s.campaigning === "not allowed" ? "No. Candidates can only use the official hustings and candidate statements."
-    : `<span class="empty">Not known.</span>`;
+  const camp = campaignBadge(s.campaigning);
   return `<div class="detail">
     ${heading ? `<h3 id="d-title">${esc(s.name)}</h3>
     <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>` : ""}
     ${s.selected ? `<h4>Selected candidate</h4><p>${esc(s.selected)}</p>` : ""}
     <h4>Candidates</h4>
-    ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates listed. Are we missing something? ${CONFIG.correctionsUrl ? `<a href="${esc(CONFIG.correctionsUrl)}" target="_blank" rel="noopener">Fill out the form here</a>.` : ""}</p>`}
+    ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates listed. Are we missing something? ${CONFIG.correctionsUrl ? `<a href="${esc(CONFIG.correctionsUrl)}">Fill out the form here</a>.` : ""}</p>`}
     <div class="detail-grid">
       <div><h4>Timeline</h4>${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}</div>
-      <div><h4>Can candidates campaign?</h4><p>${camp}</p>
-        <h4>How the selection is run</h4><p>${s.method ? esc(s.method) : `<span class="empty">Not published.</span>`}</p></div>
+      ${camp ? `<div><h4>Campaigning</h4><p>${camp}</p></div>` : ""}
     </div>
     ${s.notes ? `<h4>Notes</h4><p>${esc(s.notes)}</p>` : ""}
-    ${s.source ? `<p>${link(s.source, "Seat source")}</p>` : ""}
+    ${s.source ? `<p class="small">Source: ${s.source.includes("members25.greenparty.org.uk") ? "Green Party candidate hub (members only)" : link(s.source)}</p>` : ""}
   </div>`;
 }
 
@@ -279,6 +288,27 @@ function toggleSeat(code) {
   row.querySelector("button").setAttribute("aria-expanded", open);
   det.hidden = !open;
   det.firstElementChild.innerHTML = open ? seatDetail(bySeat.get(code), { heading: false }) : "";
+}
+
+function setupSuggest() {
+  const form = $("#suggest-form"); if (!form) return;
+  const dl = $("#seat-names");
+  for (const s of [...DATA.seats].sort((a, b) => a.name.localeCompare(b.name))) dl.append(new Option(s.name));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (form.website.value) return; // bots fill the hidden field
+    const msg = $("#suggest-msg"), btn = form.querySelector("button[type=submit]");
+    const body = new URLSearchParams();
+    for (const [k, name] of Object.entries(CONFIG.formFields)) body.append(name, form[k].value.trim());
+    btn.disabled = true; msg.textContent = "Sending…";
+    try {
+      await fetch(CONFIG.formAction, { method: "POST", mode: "no-cors", body });
+      form.reset();
+      msg.textContent = "Thanks! We'll check it and add it if we can confirm it.";
+    } catch {
+      msg.textContent = "Sorry, that didn't send. Please try again, or email joe@joebrindle.uk.";
+    } finally { btn.disabled = false; }
+  });
 }
 
 // Shared: open seat from any button with data-code; tooltips from data-tip.

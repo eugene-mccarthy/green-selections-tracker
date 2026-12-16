@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Green selections tracker: candidates for the next general election in England and Wales</title>
   <meta name="description" content="An unofficial tracker of Green Party of England and Wales candidate selections for the next general election: who is standing for selection, who has won, and when nominations and ballots open and close.">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <a class="skip" href="#seats">Skip to the seat list</a>
@@ -55,7 +55,7 @@
         <div class="section-head">
           <div><h2 id="h-seats">All seats</h2>
           <p class="hint" id="count" aria-live="polite"></p></div>
-          <a class="btn" href="https://github.com/jbrindle18/green-selections-tracker/issues/new?template=missing.yml" target="_blank" rel="noopener">Missing a candidate or selection? Tell us</a>
+          <a class="btn" href="#suggest">Missing a candidate or selection? Tell us</a>
         </div>
       </div>
       <div class="filters" role="search">
@@ -78,10 +78,40 @@
       </div>
     </section>
 
+    <section class="card" id="suggest" aria-labelledby="h-suggest">
+      <h2 id="h-suggest">Tell us what's missing</h2>
+      <p class="hint">We add candidates by hand, so we rely on people sending them in. Please only share things that have been announced publicly.</p>
+      <form id="suggest-form" class="suggest">
+        <label>What's missing or wrong?
+          <select name="kind" required>
+            <option value="">Choose one</option>
+            <option>A candidate</option>
+            <option>A selection (a seat that has started choosing its candidate)</option>
+            <option>A date or detail for a selection</option>
+            <option>Something is wrong</option>
+          </select>
+        </label>
+        <label>Constituency
+          <input name="seat" list="seat-names" required autocomplete="off">
+          <datalist id="seat-names"></datalist>
+        </label>
+        <label class="wide">Details
+          <textarea name="details" rows="3" required placeholder="Who is standing, key dates, how members vote…"></textarea>
+        </label>
+        <label class="wide">Links to social media posts or announcements
+          <textarea name="links" rows="3" required placeholder="One link per line: Instagram, X, Bluesky, local party website…"></textarea>
+        </label>
+        <label>Your email (optional, only if you're happy for us to follow up)
+          <input name="email" type="email" autocomplete="email">
+        </label>
+        <label class="hp" aria-hidden="true">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
+        <div class="wide actions"><button type="submit" class="btn">Send</button> <span id="suggest-msg" class="small" role="status"></span></div>
+      </form>
+    </section>
     <section class="card about" aria-labelledby="h-about">
       <h2 id="h-about">About this tracker</h2>
       <p>Local Green parties choose their own parliamentary candidates. The party's constitution asks each local party to set a democratic procedure, and national guidance is not binding, so how nominations, hustings and ballots run differs from place to place.</p>
-      <p>Which seats are selecting, and their deadlines and campaigning rules, come from the Green Party's candidate hub for members. We are adding candidates manually, and need people to send them in for us to find them all. <a href="https://github.com/jbrindle18/green-selections-tracker/issues/new?template=missing.yml" target="_blank" rel="noopener">Tell us about a missing candidate or selection</a>.</p>
+      <p>Which seats are selecting, and their deadlines and campaigning rules, come from the Green Party's candidate hub for members. We are adding candidates manually, and need people to send them in for us to find them all. <a href="#suggest">Tell us about a missing candidate or selection</a>.</p>
       <p class="small">Seat list: ONS Westminster Parliamentary Constituencies (July 2024). Map layout: Open Innovations hexmaps (MIT licence).</p>
     </section>
   </main>
@@ -97,6 +127,6 @@
   </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 
-  <script src="app.js?v=5" type="module"></script>
+  <script src="app.js?v=7" type="module"></script>
 </body>
 </html>

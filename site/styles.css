@@ -180,3 +180,18 @@ dialog ul { margin: 0; padding-left: 1.1rem; }
 .btn { display: inline-block; padding: .55rem 1rem; border-radius: 6px; background: var(--accent); color: var(--surface-1); font-weight: 600; text-decoration: none; font-size: .95rem; }
 .btn:hover { filter: brightness(1.1); }
 .site-footer { border-top: 1px solid var(--border); padding-block: var(--space); margin-top: var(--space); }
+
+/* Suggestion form */
+.suggest { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem var(--space); margin-top: .75rem; }
+.suggest label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; font-weight: 600; }
+.suggest .wide { grid-column: 1 / -1; }
+.suggest input, .suggest select, .suggest textarea { font: inherit; font-weight: 400; font-size: .95rem; padding: .55rem .65rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); }
+.suggest textarea { resize: vertical; }
+.suggest .hp { position: absolute; left: -9999px; }
+.suggest .actions { display: flex; align-items: center; gap: 1rem; }
+.suggest button { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.suggest button:disabled { opacity: .6; }
+
+.camp { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; font-size: .95rem; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-1); }
+.camp.yes { color: var(--accent); }
+.camp.no { color: var(--text-secondary); }
