@@ -252,7 +252,7 @@ function seatDetail(s, { heading = true } = {}) {
     <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>` : ""}
     ${s.selected ? `<h4>Selected candidate</h4><p>${esc(s.selected)}</p>` : ""}
     <h4>Candidates</h4>
-    ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates announced.</p>`}
+    ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates listed. Are we missing something? ${CONFIG.correctionsUrl ? `<a href="${esc(CONFIG.correctionsUrl)}" target="_blank" rel="noopener">Fill out the form here</a>.` : ""}</p>`}
     <div class="detail-grid">
       <div><h4>Timeline</h4>${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}</div>
       <div><h4>Can candidates campaign?</h4><p>${camp}</p>
