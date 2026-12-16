@@ -23,6 +23,8 @@ function onOpen() {
     .addItem('Check feeds now', 'checkFeeds')
     .addItem('Check feeds every 6 hours', 'installTrigger')
     .addItem('Stop automatic checks', 'removeTriggers')
+    .addSeparator()
+    .addItem('Set hub check token', 'setHubToken')
     .addToUi();
 }
 
@@ -130,4 +132,93 @@ function parseFeed_(xml) {
     }
   }
   return out;
+}
+
+/* ------------------------------------------------------------------
+ * Members' candidate hub: receiver for the daily GitHub Actions check.
+ *
+ * Deploy this script as a web app (Deploy > New deployment > Web app,
+ * Execute as: Me, Who has access: Anyone). The GitHub job posts the hub's
+ * seat list here with a shared token; anything new or changed goes into
+ * the Inbox for a person to approve. Seats and Candidates are never edited.
+ * ------------------------------------------------------------------ */
+
+const HUB_URL = 'https://members25.greenparty.org.uk/candidates/';
+
+function setHubToken() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Hub check token', 'Paste the token Claude gave you (it is also stored in GitHub as INBOX_TOKEN).', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  PropertiesService.getScriptProperties().setProperty('INBOX_TOKEN', r.getResponseText().trim());
+  ss_().toast('Token saved.');
+}
+
+function ss_() { return SpreadsheetApp.getActive() || SpreadsheetApp.openById('1bRSqtap60n12CmMHDF4ut0fgW32q42yzgRcUii9ekGg'); }
+
+function doPost(e) {
+  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'bad JSON' }); }
+  const token = PropertiesService.getScriptProperties().getProperty('INBOX_TOKEN');
+  if (!token || body.token !== token) return out({ ok: false, error: 'bad token' });
+  if (!Array.isArray(body.entries) || body.entries.length > 1000) return out({ ok: false, error: 'bad entries' });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    return out(Object.assign({ ok: true }, applyHubEntries_(body.entries)));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function applyHubEntries_(entries) {
+  const ss = ss_();
+  const seatsSheet = ss.getSheetByName('Seats');
+  const seats = seatsSheet.getRange(2, 1, seatsSheet.getLastRow() - 1, 16).getValues();
+  const norm = s => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
+  const byName = new Map(seats.map(r => [norm(r[1]), r]));
+  const tz = ss.getSpreadsheetTimeZone();
+  const ymd = v => v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v || '');
+
+  const inbox = ss.getSheetByName('Inbox');
+  const existing = new Set(inbox.getRange(2, 3, Math.max(inbox.getLastRow() - 1, 1), 1).getValues().flat().map(String));
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const rows = [];
+  let unmatched = 0;
+  const listed = new Set();
+
+  for (const e of entries) {
+    const name = String(e.name || '').slice(0, 120);
+    const row = byName.get(norm(name));
+    if (!row) unmatched++;
+    listed.add(norm(name));
+    const status = row ? row[3] : '';
+    const close = row ? ymd(row[7]) : '';
+    const open = e.state === 'open';
+    const changed = !row || status === 'No news yet' ||
+      (open && status !== 'Nominations open') ||
+      (!open && (status === 'No news yet' || status === 'Nominations open')) ||
+      close !== e.date;
+    if (!changed) continue;
+    const headline = 'Hub: ' + (row ? row[1] : name) + ': ' +
+      (open ? 'applications close ' : 'nominations closed ') + e.date + (e.time ? ' ' + e.time : '') + ', ' +
+      (e.campaigning ? 'campaigning allowed' : 'no campaigning');
+    if (existing.has(headline)) continue;
+    existing.add(headline);
+    rows.push([today, "Members' candidate hub", headline, HUB_URL, row ? row[1] : name, row ? row[0] : '', 'New']);
+  }
+
+  // Seats sourced from the hub that have dropped off it: the selection may have moved on.
+  for (const r of seats) {
+    if (r[13] === HUB_URL && (r[3] === 'Nominations open' || r[3] === 'Nominations closed') && !listed.has(norm(r[1]))) {
+      const headline = 'Hub: ' + r[1] + ': no longer listed on the hub';
+      if (existing.has(headline)) continue;
+      existing.add(headline);
+      rows.push([today, "Members' candidate hub", headline, HUB_URL, r[1], r[0], 'New']);
+    }
+  }
+
+  if (rows.length) inbox.getRange(inbox.getLastRow() + 1, 1, rows.length, 7).setValues(rows);
+  return { added: rows.length, unmatched: unmatched };
 }

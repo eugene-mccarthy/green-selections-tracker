@@ -1,0 +1,38 @@
+name: Daily candidate hub check
+
+# Signs in to the members' candidate hub and sends the seat list to the
+# tracker sheet, which puts new or changed selections in its Inbox.
+# Logs are public (public repo): the script prints counts only.
+
+on:
+  schedule:
+    - cron: "37 7 * * *"   # daily, 07:37 UTC, before the 08:17 publish job
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser
+        run: |
+          pip install --quiet playwright==1.49.1
+          python -m playwright install --with-deps chromium > /dev/null
+      - name: Check the hub
+        env:
+          GP_EMAIL: ${{ secrets.GP_EMAIL }}
+          GP_PASSWORD: ${{ secrets.GP_PASSWORD }}
+          INBOX_WEBHOOK_URL: ${{ secrets.INBOX_WEBHOOK_URL }}
+          INBOX_TOKEN: ${{ secrets.INBOX_TOKEN }}
+        run: python scripts/check_hub.py
