@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Green selections tracker: Westminster candidates in England and Wales</title>
+  <meta name="description" content="An unofficial tracker of Green Party of England and Wales parliamentary candidate selections: who has been announced, who has won, and when ballots open and close.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#seats">Skip to the seat list</a>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>Green selections tracker</h1>
+      <p class="lede">Every Westminster seat in England and Wales, and where the Green Party's candidate selection has got to. Built from public announcements by local parties, the national party and the press.</p>
+      <p class="meta"><span id="updated">Loading…</span> · Unofficial, not run by or affiliated with the Green Party.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="h-stats">
+      <h2 id="h-stats" class="visually-hidden">Headline figures</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-progress">
+      <h2 id="h-progress">Where every seat has got to</h2>
+      <div id="progress" class="progress"></div>
+      <ul id="legend" class="legend"></ul>
+    </section>
+
+    <div class="grid-2">
+      <section class="card" aria-labelledby="h-map">
+        <div class="card-head">
+          <h2 id="h-map">Map</h2>
+          <p class="hint">One hexagon per constituency. Select one for details.</p>
+        </div>
+        <div id="map" class="map"></div>
+      </section>
+
+      <div class="stack">
+        <section class="card" aria-labelledby="h-upcoming">
+          <h2 id="h-upcoming">Coming up</h2>
+          <ol id="upcoming" class="timeline"></ol>
+        </section>
+        <section class="card" aria-labelledby="h-latest">
+          <h2 id="h-latest">Latest candidate announcements</h2>
+          <ol id="latest" class="feed"></ol>
+        </section>
+      </div>
+    </div>
+
+    <section class="card" id="seats" aria-labelledby="h-seats">
+      <div class="card-head">
+        <h2 id="h-seats">All seats</h2>
+        <p class="hint" id="count" aria-live="polite"></p>
+      </div>
+      <div class="filters" role="search">
+        <label>Search <input type="search" id="q" placeholder="Constituency or candidate"></label>
+        <label>Status <select id="f-status"><option value="">All statuses</option></select></label>
+        <label>Region <select id="f-region"><option value="">All regions</option></select></label>
+        <label class="check"><input type="checkbox" id="f-news"> Only seats with news</label>
+      </div>
+      <div class="table-wrap">
+        <table class="seats">
+          <thead><tr>
+            <th scope="col">Constituency</th>
+            <th scope="col">Status</th>
+            <th scope="col">Candidates</th>
+            <th scope="col">Next date</th>
+            <th scope="col">Region</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card about" aria-labelledby="h-about">
+      <h2 id="h-about">About this tracker</h2>
+      <p>Local Green parties choose their own parliamentary candidates. The party's constitution asks each local party to set a democratic procedure, and national guidance is not binding, so how nominations, hustings and ballots run differs from place to place (<a href="https://bylinetimes.com/2026/04/10/the-green-party-has-no-national-binding-rules-on-selecting-local-candidates/">Byline Times, April 2026</a>). Recent by-election selections used an online members' hustings followed by an online ballot.</p>
+      <p>This tracker only records what has been announced publicly, and every entry links to where it was announced. Members-only details stay out unless the local party has published them.</p>
+      <p>Spotted something missing or wrong? <a id="contact" href="#">Send a correction with a link to the announcement.</a></p>
+      <p class="small">Seat list: ONS Westminster Parliamentary Constituencies (July 2024). Map layout: Open Innovations hexmaps (MIT licence).</p>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="d-title">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <div id="d-body"></div>
+  </dialog>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

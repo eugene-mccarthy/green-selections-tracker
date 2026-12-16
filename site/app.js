@@ -1,0 +1,255 @@
+// Green selections tracker: renders site/data/data.json.
+const CONFIG = {
+  // Where the "send a correction" link points (a form, an email, or GitHub issues).
+  correctionsUrl: "",
+  upcomingDays: 60,
+  pageSize: 50,
+};
+
+const DATE_LABELS = {
+  nomOpen: "Nominations open",
+  nomClose: "Nominations close",
+  hustings: "Hustings",
+  ballotOpen: "Ballot opens",
+  ballotClose: "Ballot closes",
+  result: "Result announced",
+};
+const IN_PROGRESS = ["Nominations open", "Nominations closed", "Hustings", "Ballot open"];
+const HAS_CANDIDATE = ["Selected", "Sitting Green MP"];
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = new Date().toISOString().slice(0, 10);
+const fmt = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const fmtShort = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
+const safeUrl = (u) => /^https?:\/\//.test(u || "") ? u : "";
+
+let DATA, HEX, bySeat, candBySeat;
+const state = { q: "", status: "", region: "", news: false, shown: CONFIG.pageSize };
+
+async function load() {
+  const [data, hex] = await Promise.all([
+    fetch("data/data.json", { cache: "no-cache" }).then((r) => r.json()),
+    fetch("data/hexes.json").then((r) => r.json()),
+  ]);
+  DATA = data; HEX = hex.hexes;
+  bySeat = new Map(DATA.seats.map((s) => [s.code, s]));
+  candBySeat = new Map();
+  for (const c of DATA.candidates) {
+    if (!candBySeat.has(c.code)) candBySeat.set(c.code, []);
+    candBySeat.get(c.code).push(c);
+  }
+  render();
+}
+
+function nextDate(seat) {
+  const upcoming = Object.entries(seat.dates).filter(([, d]) => d && d >= today).sort((a, b) => a[1].localeCompare(b[1]));
+  return upcoming[0] ? { key: upcoming[0][0], date: upcoming[0][1] } : null;
+}
+const hasNews = (s) => s.status !== "No news yet" || candBySeat.has(s.code);
+
+function render() {
+  const u = new Date(DATA.updated);
+  $("#updated").textContent = `Last updated ${u.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`;
+  const contact = $("#contact");
+  if (CONFIG.correctionsUrl) contact.href = CONFIG.correctionsUrl;
+  else contact.replaceWith(document.createTextNode("A corrections form is coming soon."));
+
+  renderStats(); renderProgress(); renderMap(); renderUpcoming(); renderLatest(); setupFilters(); renderTable();
+}
+
+function renderStats() {
+  const seats = DATA.seats;
+  const selected = seats.filter((s) => HAS_CANDIDATE.includes(s.status)).length;
+  const progress = seats.filter((s) => IN_PROGRESS.includes(s.status)).length;
+  const announced = DATA.candidates.filter((c) => !["Elected MP", "By-election candidate"].includes(c.status)).length;
+  const soon = upcomingEvents().length;
+  const tiles = [
+    [selected, `of ${seats.length}`, "seats have a Green candidate selected, including sitting MPs"],
+    [progress, "", "selections under way now"],
+    [announced, "", "people announced as seeking or winning selection"],
+    [soon, "", `selection dates in the next ${CONFIG.upcomingDays} days`],
+  ];
+  $("#stats").innerHTML = tiles.map(([n, sub, label]) =>
+    `<div class="stat"><div class="num">${n}${sub ? ` <small>${sub}</small>` : ""}</div><div class="label">${label}</div></div>`).join("");
+}
+
+function statusCounts() {
+  const counts = new Map(DATA.seatStatuses.map((s) => [s, 0]));
+  for (const s of DATA.seats) counts.set(s.status, (counts.get(s.status) || 0) + 1);
+  return [...counts].filter(([, n]) => n > 0);
+}
+
+function renderProgress() {
+  const counts = statusCounts();
+  const total = DATA.seats.length;
+  $("#progress").innerHTML = counts.map(([s, n]) =>
+    `<div class="seg" data-s="${esc(s)}" style="flex:${n}" data-tip="<strong>${esc(s)}</strong>${n} seat${n === 1 ? "" : "s"} (${Math.round(n / total * 100)}%)"></div>`).join("");
+  $("#progress").setAttribute("role", "img");
+  $("#progress").setAttribute("aria-label", counts.map(([s, n]) => `${s}: ${n}`).join(", "));
+  $("#legend").innerHTML = counts.map(([s, n]) =>
+    `<li><button type="button" data-filter="${esc(s)}"><span class="swatch" data-s="${esc(s)}"></span>${esc(s)} <span class="n">${n}</span></button></li>`).join("");
+  $("#legend").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-filter]");
+    if (!b) return;
+    state.status = b.dataset.filter; $("#f-status").value = state.status; state.shown = CONFIG.pageSize;
+    renderTable(); highlightMap(); $("#seats").scrollIntoView({ behavior: "smooth" });
+  });
+}
+
+// Hex map: "odd-r" layout, pointy-top hexagons; r grows northward.
+function renderMap() {
+  const size = 10, w = Math.sqrt(3) * size, h = 2 * size;
+  const pts = [];
+  for (const [code, hx] of Object.entries(HEX)) {
+    const odd = ((hx.r % 2) + 2) % 2;
+    pts.push({ code, x: hx.q * w + (odd ? w / 2 : 0), y: -hx.r * h * 0.75 });
+  }
+  const minX = Math.min(...pts.map((p) => p.x)) - w, maxX = Math.max(...pts.map((p) => p.x)) + w;
+  const minY = Math.min(...pts.map((p) => p.y)) - h, maxY = Math.max(...pts.map((p) => p.y)) + h;
+  const hexPath = (cx, cy) => {
+    let d = "";
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 180 * (60 * i - 30);
+      d += (i ? "L" : "M") + (cx + size * Math.cos(a)).toFixed(1) + " " + (cy + size * Math.sin(a)).toFixed(1);
+    }
+    return d + "Z";
+  };
+  const paths = pts.map((p) => {
+    const s = bySeat.get(p.code);
+    if (!s) return "";
+    return `<path d="${hexPath(p.x, p.y)}" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}"></path>`;
+  }).join("");
+  $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status. The seat list below has the same information.">${paths}</svg>`;
+  const svg = $("#map svg");
+  svg.addEventListener("click", (e) => { const p = e.target.closest("path"); if (p) openSeat(p.dataset.code); });
+  svg.addEventListener("keydown", (e) => {
+    const p = e.target.closest("path");
+    if (p && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSeat(p.dataset.code); }
+  });
+  svg.addEventListener("mouseover", (e) => {
+    const p = e.target.closest("path"); if (!p) return;
+    const s = bySeat.get(p.dataset.code);
+    const c = candBySeat.get(s.code) || [];
+    p.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : ""}${!s.selected && c.length ? `<br>${c.length} candidate${c.length === 1 ? "" : "s"} announced` : ""}`;
+  });
+}
+
+function highlightMap() {
+  const match = new Set(filtered().map((s) => s.code));
+  const any = state.q || state.status || state.region || state.news;
+  document.querySelectorAll("#map path").forEach((p) => p.classList.toggle("dim", !!any && !match.has(p.dataset.code)));
+}
+
+function upcomingEvents() {
+  const until = new Date(Date.now() + CONFIG.upcomingDays * 864e5).toISOString().slice(0, 10);
+  const ev = [];
+  for (const s of DATA.seats) for (const [k, d] of Object.entries(s.dates)) if (d && d >= today && d <= until) ev.push({ seat: s, key: k, date: d });
+  return ev.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function renderUpcoming() {
+  const ev = upcomingEvents().slice(0, 8);
+  $("#upcoming").innerHTML = ev.length
+    ? ev.map((e) => `<li><span class="when">${fmtShort(e.date)}</span><span class="what">${DATE_LABELS[e.key]}: <button type="button" data-code="${e.seat.code}">${esc(e.seat.name)}</button></span></li>`).join("")
+    : `<p class="empty">No selection dates have been announced for the next ${CONFIG.upcomingDays} days.</p>`;
+}
+
+function renderLatest() {
+  const list = [...DATA.candidates].filter((c) => c.announced).sort((a, b) => b.announced.localeCompare(a.announced)).slice(0, 8);
+  $("#latest").innerHTML = list.length
+    ? list.map((c) => `<li><span class="when">${fmtShort(c.announced)}</span><span class="what">${esc(c.name)}, ${esc(c.status.toLowerCase())}: <button type="button" data-code="${c.code}">${esc(bySeat.get(c.code).name)}</button></span></li>`).join("")
+    : `<p class="empty">No candidates announced yet.</p>`;
+}
+
+function setupFilters() {
+  const sSel = $("#f-status");
+  for (const [s] of statusCounts()) sSel.add(new Option(s, s));
+  const regions = [...new Set(DATA.seats.map((s) => s.region))].sort();
+  for (const r of regions) $("#f-region").add(new Option(r, r));
+  const on = (sel, ev, fn) => $(sel).addEventListener(ev, () => { fn(); state.shown = CONFIG.pageSize; renderTable(); highlightMap(); });
+  on("#q", "input", () => (state.q = $("#q").value.trim().toLowerCase()));
+  on("#f-status", "change", () => (state.status = sSel.value));
+  on("#f-region", "change", () => (state.region = $("#f-region").value));
+  on("#f-news", "change", () => (state.news = $("#f-news").checked));
+}
+
+function filtered() {
+  return DATA.seats.filter((s) => {
+    if (state.status && s.status !== state.status) return false;
+    if (state.region && s.region !== state.region) return false;
+    if (state.news && !hasNews(s)) return false;
+    if (state.q) {
+      const names = (candBySeat.get(s.code) || []).map((c) => c.name).join(" ");
+      if (!`${s.name} ${s.selected} ${names}`.toLowerCase().includes(state.q)) return false;
+    }
+    return true;
+  }).sort((a, b) => (hasNews(b) - hasNews(a)) || a.name.localeCompare(b.name));
+}
+
+function renderTable() {
+  const rows = filtered();
+  $("#count").textContent = `${rows.length} of ${DATA.seats.length} seats`;
+  const html = rows.slice(0, state.shown).map((s) => {
+    const c = candBySeat.get(s.code) || [];
+    const cands = s.selected ? esc(s.selected) : c.length ? c.map((x) => esc(x.name)).join(", ") : `<span class="small">None yet</span>`;
+    const nd = nextDate(s);
+    return `<tr data-code="${s.code}">
+      <td><button type="button" data-code="${s.code}">${esc(s.name)}</button></td>
+      <td><span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></td>
+      <td>${cands}</td>
+      <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
+      <td>${esc(s.region)}</td></tr>`;
+  }).join("");
+  $("#rows").innerHTML = html || `<tr><td colspan="5" class="empty">No seats match.</td></tr>`;
+  const old = document.querySelector(".more"); if (old) old.remove();
+  if (rows.length > state.shown) {
+    const more = document.createElement("div");
+    more.className = "more";
+    more.innerHTML = `<button type="button">Show ${Math.min(CONFIG.pageSize, rows.length - state.shown)} more</button>`;
+    more.querySelector("button").onclick = () => { state.shown += CONFIG.pageSize; renderTable(); };
+    $(".table-wrap").after(more);
+  }
+}
+
+function openSeat(code) {
+  const s = bySeat.get(code); if (!s) return;
+  const c = candBySeat.get(code) || [];
+  const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}</dd>`).join("");
+  const link = (u, t = "Source") => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "";
+  $("#d-body").innerHTML = `
+    <h3 id="d-title">${esc(s.name)}</h3>
+    <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>
+    ${s.selected ? `<h4>Selected candidate</h4><p>${esc(s.selected)}</p>` : ""}
+    <h4>Candidates</h4>
+    ${c.length ? `<ul>${c.map((x) => `<li><strong>${esc(x.name)}</strong>, ${esc(x.status.toLowerCase())}${x.announced ? ` (${fmt(x.announced)})` : ""}. ${link(x.source)}${x.notes ? `<br><span class="small">${esc(x.notes)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="empty">No candidates announced.</p>`}
+    <h4>Timeline</h4>
+    ${dates ? `<dl>${dates}</dl>` : `<p class="empty">No dates announced.</p>`}
+    <h4>How the selection is run</h4>
+    <p>${s.method ? esc(s.method) : `<span class="empty">Not published.</span>`}</p>
+    ${s.notes ? `<h4>Notes</h4><p>${esc(s.notes)}</p>` : ""}
+    ${s.source ? `<p>${link(s.source, "Seat source")}</p>` : ""}`;
+  $("#detail").showModal();
+}
+
+// Shared: open seat from any button with data-code; tooltips from data-tip.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-code]");
+  if (b) { e.stopPropagation(); openSeat(b.dataset.code); return; }
+  const tr = e.target.closest("tr[data-code]");
+  if (tr) openSeat(tr.dataset.code);
+});
+const tip = $("#tip");
+document.addEventListener("pointermove", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.hidden = true; return; }
+  tip.innerHTML = t.dataset.tip; tip.hidden = false;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  const y = e.clientY + 18 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+
+load().catch((err) => {
+  $("#updated").textContent = "Couldn't load the data. Try refreshing.";
+  console.error(err);
+});
