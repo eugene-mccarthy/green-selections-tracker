@@ -1,11 +1,11 @@
 name: Update data and publish
 
+# Runs whenever data is saved (from /admin/ or a merged hub pull request).
 on:
-  schedule:
-    - cron: "17 8 * * *"   # daily, 08:17 UTC
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore: ["site/data/**"]
 
 permissions:
   contents: write
@@ -19,17 +19,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      publish: ${{ steps.commit.outputs.changed == 'true' || github.event_name != 'schedule' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Pull the sheet and build data.json
-        env:
-          SEATS_CSV_URL: ${{ vars.SEATS_CSV_URL }}
-          CANDIDATES_CSV_URL: ${{ vars.CANDIDATES_CSV_URL }}
+      - name: Build data.json
         run: python scripts/build_data.py
       - name: Commit data changes (keeps a history of every update)
         id: commit
@@ -38,7 +33,7 @@ jobs:
             git config user.name "tracker-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add site/data
-            git commit -m "Update data from sheet"
+            git commit -m "Rebuild site data"
             git push
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -49,7 +44,6 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

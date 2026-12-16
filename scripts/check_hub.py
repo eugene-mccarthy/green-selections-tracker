@@ -1,21 +1,20 @@
 """Daily check of the Green Party members' candidate hub.
 
 Signs in with the account in GP_EMAIL / GP_PASSWORD, reads the MP selections
-list, and writes a seat-level summary to data/hub.json. The tracker sheet's
-Apps Script fetches that file each morning and adds anything new or changed to
-the Inbox tab for a person to approve.
+list and updates content/selections/*.json: status (open or closed),
+nominations deadline and whether candidates may campaign. The workflow then
+opens a pull request so a person approves each change before it goes live.
 
-What is sent per selection: constituency, open/closed, deadline date and time,
-and whether candidates may campaign. Returning officers' names and emails are
-never read into the output.
-
-The repo is public, so its Actions logs are public: this script prints counts
-and status only, never page text.
+Returning officers' names and emails are never written anywhere. The repo is
+public, so its Actions logs are public: this prints counts, seat names and
+page addresses only, never page text.
 
 Environment:
   GP_EMAIL, GP_PASSWORD   members' site login (GitHub secrets)
-  DRY_RUN=1               parse only; print the parsed seats instead of writing
+  DRY_RUN=1               parse only; print the parsed seats, change no files
+  SUMMARY_FILE            where to write the pull request description
 """
+import glob
 import json
 import os
 import re
@@ -40,28 +39,67 @@ def fail(msg):
     sys.exit(1)
 
 
+def diagnose(page, stage):
+    """Print where the browser ended up, without any page content."""
+    from urllib.parse import urlparse
+    u = urlparse(page.url)
+    try:
+        buttons = page.get_by_role("button").all_inner_texts()[:8]
+        inputs = [i.get_attribute("name") or i.get_attribute("type") for i in page.locator("input:visible").all()][:8]
+    except Exception:
+        buttons, inputs = [], []
+    host_is_hub = u.netloc.startswith("members25.")
+    print(f"  stage: {stage}")
+    print(f"  at: {u.netloc}{u.path}  title: {page.title()!r}")
+    if not host_is_hub:  # login page controls are safe to show; hub controls may not be
+        print(f"  buttons: {[b.strip()[:40] for b in buttons]}  inputs: {inputs}")
+
+
+def hub_ready(page, timeout):
+    try:
+        page.wait_for_selector("text=/Showing \\d+ of \\d+ selections/", timeout=timeout)
+        return True
+    except PWTimeout:
+        return False
+
+
 def sign_in_and_read(email, password):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
-        page.goto(HUB, wait_until="domcontentloaded", timeout=60000)
+        page.goto(HUB, wait_until="networkidle", timeout=60000)
 
-        if "members25.greenparty.org.uk/candidates" not in page.url:
+        if not hub_ready(page, 8000):
+            # Not signed in: the hub may show its own login link before Auth0.
+            if page.url.startswith("https://members25."):
+                link = page.get_by_role("link", name=re.compile(r"log ?in|sign ?in", re.I)).or_(
+                    page.get_by_role("button", name=re.compile(r"log ?in|sign ?in", re.I)))
+                if link.count():
+                    link.first.click()
+                    page.wait_for_load_state("networkidle", timeout=30000)
             try:
-                page.get_by_label("Email address").fill(email, timeout=20000)
-                page.get_by_role("button", name="Continue", exact=True).click()
-                page.get_by_label("Password").fill(password, timeout=20000)
-                page.get_by_role("button", name=re.compile(r"^(Continue|Log in)$")).click()
-                page.wait_for_url(re.compile(r"members25\.greenparty\.org\.uk/candidates"), timeout=45000)
+                email_box = page.locator("input[type=email], input[name=username], input[name=email]").first
+                email_box.fill(email, timeout=20000)
+                pw_box = page.locator("input[type=password]").first
+                if not pw_box.is_visible():
+                    page.get_by_role("button", name=re.compile(r"^continue$", re.I)).first.click()
+                pw_box.fill(password, timeout=20000)
+                page.get_by_role("button", name=re.compile(r"^(continue|log ?in|sign ?in)$", re.I)).first.click()
+                page.wait_for_load_state("networkidle", timeout=45000)
             except PWTimeout:
+                diagnose(page, "login form")
+                fail("couldn't complete the login form (see where it stopped above).")
+            if not page.url.startswith(HUB):
+                page.goto(HUB, wait_until="networkidle", timeout=60000)
+            if not hub_ready(page, 30000):
+                diagnose(page, "after login")
                 text = page.locator("body").inner_text(timeout=5000).lower()
                 if any(w in text for w in ("captcha", "verification code", "one-time", "passkey", "authenticator")):
-                    fail("the login asked for a code, passkey or CAPTCHA. Sign-in can't be completed automatically.")
+                    fail("the login asked for a code, passkey or CAPTCHA, so it can't run automatically.")
                 if "wrong" in text or "incorrect" in text:
                     fail("the members' site rejected the email or password. Update the GP_EMAIL / GP_PASSWORD secrets.")
-                fail("couldn't get past the login page (the page may have changed).")
+                fail("signed in, but the selections list didn't appear (see where it stopped above).")
 
-        page.wait_for_selector("text=/Showing \\d+ of \\d+ selections/", timeout=30000)
         text = page.locator("body").inner_text()
         browser.close()
         return text
@@ -95,16 +133,68 @@ def parse(text):
     return out
 
 
-def write(entries, path="data/hub.json"):
-    body = json.dumps({"source": HUB, "entries": entries}, ensure_ascii=False, indent=1) + "\n"
-    try:
-        if open(path, encoding="utf-8").read() == body:
-            return False
-    except FileNotFoundError:
-        pass
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(body)
-    return True
+def norm(s):
+    return re.sub(r"\s+", " ", s.lower().replace("&", "and")).strip()
+
+
+def slug(s):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+NEW_METHOD = ("Local members' ballot after nominations (each applicant needs two local nominators), "
+              "party due diligence and an interview.")
+
+
+def apply(entries, today):
+    from datetime import date as _d
+    seats = json.load(open("data/seats.json", encoding="utf-8"))
+    by_name = {norm(b["name"]): b["name"] for b in seats}
+    changes, unmatched = [], []
+    listed = set()
+    for e in entries:
+        name = by_name.get(norm(e["name"]))
+        if not name:
+            unmatched.append(e["name"])
+            continue
+        listed.add(name)
+        path = f"content/selections/{slug(name)}.json"
+        try:
+            d = json.load(open(path, encoding="utf-8"))
+            old = dict(d)
+        except FileNotFoundError:
+            dd = _d.fromisoformat(e["date"])
+            when = f"{dd:%A} {dd.day} {dd:%B %Y}" + (f" at {e['time']}" if e["time"] else "")
+            d = {"seat": name, "status": "No news yet", "selected": "", "nomOpen": "", "nomClose": "",
+                 "hustings": "", "ballotOpen": "", "ballotClose": "", "result": "", "campaigning": "not known",
+                 "method": NEW_METHOD, "source": HUB,
+                 "notes": f"Applications close {when}. Source is the members-only candidate hub.",
+                 "lastChecked": ""}
+            old = {}
+        st = d.get("status") or "No news yet"
+        if e["state"] == "open" and st in ("No news yet", "Nominations closed", "Paused"):
+            d["status"] = "Nominations open"
+        if e["state"] == "closed" and st in ("No news yet", "Nominations open"):
+            d["status"] = "Nominations closed"
+        d["nomClose"] = e["date"]
+        d["campaigning"] = "allowed" if e["campaigning"] else "not allowed"
+        if not d.get("source"):
+            d["source"] = HUB
+        diff = [k for k in ("status", "nomClose", "campaigning") if old.get(k) != d.get(k)]
+        if diff:
+            d["lastChecked"] = today
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(d, ensure_ascii=False, indent=1))
+            if not old:
+                changes.append(f"- **{name}**: new, {d['status'].lower()}, deadline {d['nomClose']}"
+                               f"{' ' + e['time'] if e['time'] else ''}, campaigning {d['campaigning']}")
+            else:
+                changes.append(f"- **{name}**: " + ", ".join(f"{k} {old.get(k) or '(blank)'} → {d[k]}" for k in diff))
+    gone = []
+    for path in sorted(glob.glob("content/selections/*.json")):
+        d = json.load(open(path, encoding="utf-8"))
+        if d.get("source") == HUB and d.get("status") in ("Nominations open", "Nominations closed") and d["seat"] not in listed:
+            gone.append(d["seat"])
+    return changes, unmatched, gone
 
 
 def main():
@@ -118,7 +208,17 @@ def main():
         for e in entries:
             print(" ", e)
         return
-    print("data/hub.json updated." if write(entries) else "No change since the last check.")
+    from datetime import date as _d
+    changes, unmatched, gone = apply(entries, _d.today().isoformat())
+    print(f"{len(changes)} seat(s) changed, {len(unmatched)} unmatched, {len(gone)} no longer listed.")
+    body = ["Changes found on the members' candidate hub. Check them, then merge to publish.", ""]
+    body += changes or ["No file changes."]
+    if unmatched:
+        body += ["", "Not matched to a seat (add these by hand on /admin/): " + ", ".join(unmatched)]
+    if gone:
+        body += ["", "No longer listed on the hub (the selection may have moved on to hustings or a ballot): " + ", ".join(gone)]
+    if os.environ.get("SUMMARY_FILE"):
+        open(os.environ["SUMMARY_FILE"], "w", encoding="utf-8").write("\n".join(body) + "\n")
 
 if __name__ == "__main__":
     main()

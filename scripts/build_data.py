@@ -1,25 +1,20 @@
-"""Build site/data/data.json from the tracker Google Sheet.
+"""Build site/data/data.json from the tracker's files in this repo.
 
 The tracker covers selections for the next general election only.
 
-Reads the Seats and Candidates tabs as CSV. Set these environment variables:
-  SEATS_CSV_URL       CSV link for the Seats tab
-  CANDIDATES_CSV_URL  CSV link for the Candidates tab
+  data/seats.json              every England and Wales seat (code, name, nation)
+  content/selections/*.json    one file per seat with selection news
+  content/candidates/*.json    one file per publicly announced candidate
 
-Either use File > Share > Publish to web (pick the tab, CSV) or, if the sheet is
-shared "anyone with the link can view", use
-  https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&sheet=Seats
-
-With no URLs set, it falls back to data/seats-seed.csv so the site still builds.
+The selections and candidates files are edited on the site's /admin/ page
+(Sveltia CMS) or by the daily candidate hub check's pull requests.
 Standard library only.
 """
-import csv
-import io
+import glob
 import json
 import os
 import re
 import sys
-import urllib.request
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,30 +28,23 @@ SEAT_STATUSES = [
 CAND_STATUSES = [
     "Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn",
 ]
-DATE_FIELDS = {
-    "Nominations open": "nomOpen",
-    "Nominations close": "nomClose",
-    "Hustings": "hustings",
-    "Ballot opens": "ballotOpen",
-    "Ballot closes": "ballotClose",
-    "Result announced": "result",
-}
+DATE_KEYS = ["nomOpen", "nomClose", "hustings", "ballotOpen", "ballotClose", "result"]
+CAMPAIGNING = ["allowed", "not allowed", "not known"]
 
 warnings = []
 
 
-def fetch_csv(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "green-selections-tracker"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        text = r.read().decode("utf-8-sig")
-    if text.lstrip().startswith("<"):
-        raise SystemExit(f"Got HTML instead of CSV from {url}. Is the sheet published or link-shared?")
-    return list(csv.DictReader(io.StringIO(text)))
-
-
-def read_local(path):
-    with open(path, encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+def read_folder(name):
+    out = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "content", name, "*.json"))):
+        try:
+            d = json.load(open(path, encoding="utf-8"))
+        except ValueError as e:
+            warnings.append(f"{name}/{os.path.basename(path)}: not valid JSON ({e}), left out")
+            continue
+        d["_file"] = f"{name}/{os.path.basename(path)}"
+        out.append(d)
+    return out
 
 
 def clean(v):
@@ -64,7 +52,7 @@ def clean(v):
 
 
 def date(v, where):
-    v = clean(v)
+    v = clean(str(v or ""))[:10]
     if not v:
         return ""
     if DATE_RE.match(v):
@@ -92,62 +80,72 @@ def main():
     with open(os.path.join(os.path.dirname(OUT), "hexes.json"), "w", encoding="utf-8") as f:
         json.dump(hex_doc, f, separators=(",", ":"))
 
-    seats_url = os.environ.get("SEATS_CSV_URL")
-    cands_url = os.environ.get("CANDIDATES_CSV_URL")
-    if seats_url and cands_url:
-        seat_rows, cand_rows = fetch_csv(seats_url), fetch_csv(cands_url)
-    else:
-        print("No sheet URLs set, using data/seats-seed.csv and data/candidates-seed.csv", file=sys.stderr)
-        seat_rows = read_local(os.path.join(ROOT, "data", "seats-seed.csv"))
-        cand_rows = read_local(os.path.join(ROOT, "data", "candidates-seed.csv"))
+    base = json.load(open(os.path.join(ROOT, "data", "seats.json"), encoding="utf-8"))
+    by_name = {b["name"].lower(): b for b in base}
+    news = {}
+    for d in read_folder("selections"):
+        where = d["_file"]
+        seat = by_name.get(clean(d.get("seat")).lower())
+        if not seat:
+            warnings.append(f"{where}: unknown seat '{d.get('seat')}', left out")
+            continue
+        if seat["code"] in news:
+            warnings.append(f"{where}: second file for {seat['name']}, left out")
+            continue
+        news[seat["code"]] = d
 
     seats = []
-    for row in seat_rows:
-        code = clean(row.get("Code"))
-        if not code:
-            continue
+    for b in base:
+        code = b["code"]
         if code not in hexes:
-            warnings.append(f"Seats: unknown code {code}")
+            warnings.append(f"seats.json: unknown code {code}")
             continue
-        status = clean(row.get("Status")) or "No news yet"
+        d = news.get(code, {})
+        where = d.get("_file", code)
+        status = clean(d.get("status")) or "No news yet"
         if status not in SEAT_STATUSES:
-            warnings.append(f"Seats {code}: unknown status '{status}', shown as No news yet")
+            warnings.append(f"{where}: unknown status '{status}', shown as No news yet")
             status = "No news yet"
+        camp = clean(d.get("campaigning")) or "not known"
+        if camp not in CAMPAIGNING:
+            camp = "not known"
         seats.append({
             "code": code,
-            "name": clean(row.get("Constituency")),
-            "nation": clean(row.get("Nation")),
+            "name": b["name"],
+            "nation": b["nation"],
             "region": hexes[code]["region"],
             "status": status,
-            "selected": clean(row.get("Selected candidate")),
-            "dates": {k: date(row.get(col), f"Seats {code} {col}") for col, k in DATE_FIELDS.items()},
-            "method": clean(row.get("Selection method")),
-            "source": url(row.get("Source"), f"Seats {code}"),
-            "notes": clean(row.get("Notes")),
-            "lastChecked": date(row.get("Last checked"), f"Seats {code} Last checked"),
+            "selected": clean(d.get("selected")),
+            "dates": {k: date(d.get(k), f"{where} {k}") for k in DATE_KEYS},
+            "campaigning": camp,
+            "method": clean(d.get("method")),
+            "source": url(d.get("source"), where),
+            "notes": clean(d.get("notes")),
+            "lastChecked": date(d.get("lastChecked"), f"{where} lastChecked"),
         })
 
-    codes = {s["code"] for s in seats}
+    code_by_name = {b["name"].lower(): b["code"] for b in base}
     candidates = []
-    for i, row in enumerate(cand_rows, start=2):
-        code, name = clean(row.get("Seat code")), clean(row.get("Candidate"))
-        if not code and not name:
+    for d in read_folder("candidates"):
+        where = d["_file"]
+        name = clean(d.get("name"))
+        code = code_by_name.get(clean(d.get("seat")).lower())
+        if not code or not name:
+            warnings.append(f"{where}: missing name or unknown seat '{d.get('seat')}', left out")
             continue
-        if code not in codes:
-            warnings.append(f"Candidates row {i}: unknown seat code '{code}', left out")
-            continue
-        status = clean(row.get("Status"))
+        status = clean(d.get("status"))
         if status not in CAND_STATUSES:
-            warnings.append(f"Candidates row {i}: unknown status '{status}', shown as Declared")
+            warnings.append(f"{where}: unknown status '{status}', shown as Declared")
             status = "Declared"
         candidates.append({
             "code": code,
             "name": name,
             "status": status,
-            "announced": date(row.get("Announced"), f"Candidates row {i}"),
-            "source": url(row.get("Source"), f"Candidates row {i}"),
-            "notes": clean(row.get("Notes")),
+            "announced": date(d.get("announced"), where),
+            "source": url(d.get("source"), where),
+            "notes": clean(d.get("notes")),
         })
+    candidates.sort(key=lambda c: (c["announced"], c["name"]))
 
     data = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
