@@ -11,6 +11,10 @@ page addresses only, never page text.
 
 Environment:
   GP_EMAIL, GP_PASSWORD   members' site login (GitHub secrets)
+  HUB_TEXT_FILE           read the hub page text from this file instead of signing
+                          in (the hub sits behind a Cloudflare bot check, so the
+                          daily run on Joe's computer saves the text from its
+                          signed-in browser and passes it here)
   DRY_RUN=1               parse only; print the parsed seats, change no files
   SUMMARY_FILE            where to write the pull request description
 """
@@ -20,8 +24,11 @@ import os
 import re
 import sys
 
-from playwright.sync_api import TimeoutError as PWTimeout
-from playwright.sync_api import sync_playwright
+try:  # only needed when signing in; not for HUB_TEXT_FILE runs
+    from playwright.sync_api import TimeoutError as PWTimeout
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    PWTimeout = sync_playwright = None
 
 HUB = "https://members25.greenparty.org.uk/candidates/"
 MONTHS = {m: i for i, m in enumerate(
@@ -198,10 +205,14 @@ def apply(entries, today):
 
 
 def main():
-    email, password = os.environ.get("GP_EMAIL"), os.environ.get("GP_PASSWORD")
-    if not email or not password:
-        fail("GP_EMAIL and GP_PASSWORD secrets are not set.")
-    entries = parse(sign_in_and_read(email, password))
+    if os.environ.get("HUB_TEXT_FILE"):
+        text = open(os.environ["HUB_TEXT_FILE"], encoding="utf-8").read()
+    else:
+        email, password = os.environ.get("GP_EMAIL"), os.environ.get("GP_PASSWORD")
+        if not email or not password:
+            fail("GP_EMAIL and GP_PASSWORD secrets are not set.")
+        text = sign_in_and_read(email, password)
+    entries = parse(text)
     print(f"Read {len(entries)} MP selections from the hub "
           f"({sum(e['state'] == 'open' for e in entries)} open, {sum(e['state'] == 'closed' for e in entries)} closed).")
     if os.environ.get("DRY_RUN"):
