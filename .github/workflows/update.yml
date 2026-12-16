@@ -2,7 +2,7 @@ name: Update data and publish
 
 on:
   schedule:
-    - cron: "17 * * * *"   # hourly
+    - cron: "17 8 * * *"   # daily, 08:17 UTC
   workflow_dispatch:
   push:
     branches: [main]

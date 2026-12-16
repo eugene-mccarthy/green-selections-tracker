@@ -10,7 +10,7 @@ Feeds (party site, Google News, local party RSS)
    ▼
 Google Sheet ── Inbox tab: possible news, checked by a person
    │            Seats + Candidates tabs: the published record
-   │  GitHub Action, hourly: scripts/build_data.py
+   │  GitHub Action, daily: scripts/build_data.py
    ▼
 site/data/data.json  (committed, so every change has a history)
    │
