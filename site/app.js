@@ -1,7 +1,7 @@
 // Green selections tracker: renders site/data/data.json.
 const CONFIG = {
   // Where the "send a correction" link points (a form, an email, or GitHub issues).
-  correctionsUrl: "https://form.jotform.com/263494712646061",
+  correctionsUrl: "https://github.com/jbrindle18/green-selections-tracker/issues/new?template=missing.yml",
   upcomingDays: 30,
   pageSize: 50,
 };
@@ -52,8 +52,10 @@ function render() {
   const u = new Date(DATA.updated);
   $("#updated").textContent = `Last updated ${u.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`;
   const contact = $("#contact");
-  if (CONFIG.correctionsUrl) contact.href = CONFIG.correctionsUrl;
-  else contact.replaceWith(document.createTextNode("A corrections form is coming soon."));
+  if (contact) {
+    if (CONFIG.correctionsUrl) contact.href = CONFIG.correctionsUrl;
+    else contact.replaceWith(document.createTextNode("A corrections form is coming soon."));
+  }
 
   renderStats(); renderProgress(); renderMap(); renderUpcoming(); renderLatest(); setupFilters(); renderTable();
 }
