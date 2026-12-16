@@ -142,6 +142,7 @@ def main():
             "name": name,
             "status": status,
             "announced": date(d.get("announced"), where),
+            "added": date(d.get("added"), where) or date(d.get("announced"), where),
             "source": url(d.get("source"), where),
             "social": url(d.get("social"), where),
             "greensOrganise": bool(d.get("greensOrganise")),

@@ -1287,6 +1287,12 @@ collections:
         time_format: false
         format: YYYY-MM-DD
         required: false
+      - name: added
+        label: Date added to the tracker
+        widget: datetime
+        time_format: false
+        format: YYYY-MM-DD
+        default: "{{now}}"
       - name: source
         label: Announcement link
         widget: string

@@ -122,6 +122,12 @@ collections:
         default: Declared
         options: ["Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn"]
 {date("announced", "Announced")}
+      - name: added
+        label: Date added to the tracker
+        widget: datetime
+        time_format: false
+        format: YYYY-MM-DD
+        default: "{{{{now}}}}"
       - name: source
         label: Announcement link
         widget: string

@@ -1,8 +1,8 @@
 // Green selections tracker: renders site/data/data.json.
 const CONFIG = {
   // Where the "send a correction" link points (a form, an email, or GitHub issues).
-  correctionsUrl: "",
-  upcomingDays: 60,
+  correctionsUrl: "https://form.jotform.com/263494712646061",
+  upcomingDays: 30,
   pageSize: 50,
 };
 
@@ -156,10 +156,10 @@ function renderUpcoming() {
 }
 
 function renderLatest() {
-  const list = [...DATA.candidates].filter((c) => c.announced).sort((a, b) => b.announced.localeCompare(a.announced)).slice(0, 8);
+  const list = [...DATA.candidates].filter((c) => c.added).sort((a, b) => b.added.localeCompare(a.added) || a.name.localeCompare(b.name)).slice(0, 8);
   $("#latest").innerHTML = list.length
-    ? list.map((c) => `<li><span class="when">${fmtShort(c.announced)}</span><span class="what">${esc(c.name)}, ${esc(c.status.toLowerCase())}: <button type="button" data-code="${c.code}">${esc(bySeat.get(c.code).name)}</button></span></li>`).join("")
-    : `<p class="empty">No candidates announced yet.</p>`;
+    ? list.map((c) => `<li><span class="when">${fmtShort(c.added)}</span><span class="what">${esc(c.name)}, ${esc(c.status.toLowerCase())}: <button type="button" data-code="${c.code}">${esc(bySeat.get(c.code).name)}</button></span></li>`).join("")
+    : `<p class="empty">No candidates added yet.</p>`;
 }
 
 function setupFilters() {
