@@ -4,7 +4,7 @@ const CONFIG = {
   correctionsUrl: "#suggest",
   // Google Form the suggestion form posts to (answers land in Joe's Google account).
   formAction: "https://docs.google.com/forms/d/e/1FAIpQLSdn7-lSdZ2cYkL5gXbe51pSIrzwHip1F1RpgJAZ106i8pGReQ/formResponse",
-  formFields: { kind: "entry.1012794963", seat: "entry.454403350", details: "entry.1912394778", links: "entry.1991194296", email: "entry.824317400" },
+  formFields: { seat: "entry.454403350", details: "entry.1912394778", links: "entry.1991194296" },
   upcomingDays: 30,
   pageSize: 50,
 };
