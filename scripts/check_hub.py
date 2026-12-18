@@ -112,6 +112,15 @@ def sign_in_and_read(email, password):
         return text
 
 
+def to_24h(t):
+    """'11:59pm' / '8pm' / '' -> '23:59' / '20:00' / ''."""
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?(am|pm)", t or "")
+    if not m:
+        return ""
+    h, mins, ap = int(m.group(1)) % 12, m.group(2) or "00", m.group(3)
+    return f"{h + (12 if ap == 'pm' else 0):02d}:{mins}"
+
+
 def parse(text):
     start = text.find("MP SELECTIONS\n")
     shown = re.search(r"Showing (\d+) of (\d+) selections", text)
@@ -169,7 +178,7 @@ def apply(entries, today):
             d = json.load(open(path, encoding="utf-8"))
             old = dict(d)
         except FileNotFoundError:
-            d = {"seat": name, "status": "No news yet", "selected": "", "nomOpen": "", "nomClose": "",
+            d = {"seat": name, "status": "No news yet", "selected": "", "nomOpen": "", "nomClose": "", "nomCloseTime": "",
                  "hustings": "", "ballotOpen": "", "ballotClose": "", "result": "", "campaigning": "not known",
                  "method": NEW_METHOD, "source": HUB,
                  "notes": "",
@@ -181,10 +190,11 @@ def apply(entries, today):
         if e["state"] == "closed" and st in ("No news yet", "Nominations open"):
             d["status"] = "Nominations closed"
         d["nomClose"] = e["date"]
+        d["nomCloseTime"] = to_24h(e["time"])
         d["campaigning"] = "allowed" if e["campaigning"] else "not allowed"
         if not d.get("source"):
             d["source"] = HUB
-        diff = [k for k in ("status", "nomClose", "campaigning") if old.get(k) != d.get(k)]
+        diff = [k for k in ("status", "nomClose", "nomCloseTime", "campaigning") if old.get(k) != d.get(k)]
         if diff:
             d["lastChecked"] = today
             with open(path, "w", encoding="utf-8", newline="\n") as f:

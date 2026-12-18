@@ -630,6 +630,11 @@ collections:
         time_format: false
         format: YYYY-MM-DD
         required: false
+      - label: Nominations close (time)
+        name: nomCloseTime
+        widget: string
+        required: false
+        hint: "24-hour UK time, e.g. 23:59 or 20:00. Leave blank if the hub gives no time (then it closes at the end of the day)."
       - name: hustings
         label: "Hustings"
         widget: datetime

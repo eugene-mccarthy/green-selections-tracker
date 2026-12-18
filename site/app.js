@@ -36,6 +36,7 @@ async function load() {
     fetch("data/hexes.json").then((r) => r.json()),
   ]);
   DATA = data; HEX = hex.hexes;
+  applyDeadlines();
   bySeat = new Map(DATA.seats.map((s) => [s.code, s]));
   candBySeat = new Map();
   for (const c of DATA.candidates) {
@@ -44,6 +45,38 @@ async function load() {
   }
   render();
 }
+
+// Close a selection on the site the moment its deadline passes (UK time), rather than
+// waiting for the next morning's hub check. No time given = end of that day.
+function londonTime(dateStr, timeStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [hh, mm] = (timeStr || "23:59").split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm, timeStr ? 0 : 59);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(guess)).map((p) => [p.type, p.value]));
+  const asLondon = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return new Date(guess - (asLondon - guess));
+}
+let deadlineTimer;
+function applyDeadlines() {
+  const now = Date.now();
+  let next = Infinity;
+  for (const s of DATA.seats) {
+    if (s.status !== "Nominations open" || !s.dates.nomClose) continue;
+    const t = londonTime(s.dates.nomClose, s.nomCloseTime).getTime();
+    if (t <= now) s.status = "Nominations closed";
+    else next = Math.min(next, t);
+  }
+  clearTimeout(deadlineTimer);
+  // If the page is left open, flip the next one when it closes (timers cap at ~24 days).
+  if (next - now < 864e5) deadlineTimer = setTimeout(() => { applyDeadlines(); render(); }, next - now + 1000);
+}
+const fmtTime = (t) => {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  return `, ${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
+};
 
 function nextDate(seat) {
   const upcoming = Object.entries(seat.dates).filter(([, d]) => d && d >= today).sort((a, b) => a[1].localeCompare(b[1]));
@@ -268,7 +301,7 @@ function campaignBadge(c) {
 
 function seatDetail(s, { heading = true } = {}) {
   const c = candBySeat.get(s.code) || [];
-  const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}</dd>`).join("");
+  const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}${k === "nomClose" ? fmtTime(s.nomCloseTime) : ""}</dd>`).join("");
   const camp = campaignBadge(s.campaigning);
   return `<div class="detail">
     ${heading ? `<h3 id="d-title">${esc(s.name)}</h3>

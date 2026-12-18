@@ -28,6 +28,14 @@ SEAT_STATUSES = [
 CAND_STATUSES = [
     "Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn",
 ]
+def close_time(v, where):
+    v = (v or "").strip()
+    if v and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+        print(f"Warning: {where}: closing time '{v}' isn't HH:MM (24-hour); ignored.")
+        return ""
+    return v
+
+
 DATE_KEYS = ["nomOpen", "nomClose", "hustings", "ballotOpen", "ballotClose", "result"]
 CAMPAIGNING = ["allowed", "not allowed", "not known"]
 
@@ -119,6 +127,7 @@ def main():
             "status": status,
             "selected": clean(d.get("selected")),
             "dates": {k: date(d.get(k), f"{where} {k}") for k in DATE_KEYS},
+            "nomCloseTime": close_time(d.get("nomCloseTime"), where),
             "campaigning": camp,
             "method": clean(d.get("method")),
             "source": url(d.get("source"), where),

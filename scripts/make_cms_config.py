@@ -69,6 +69,11 @@ collections:
         hint: "Only once the local party has announced the winner publicly."
 {date("nomOpen", "Nominations open")}
 {date("nomClose", "Nominations close")}
+      - label: Nominations close (time)
+        name: nomCloseTime
+        widget: string
+        required: false
+        hint: "24-hour UK time, e.g. 23:59 or 20:00. Leave blank if the hub gives no time (then it closes at the end of the day)."
 {date("hustings", "Hustings")}
 {date("ballotOpen", "Ballot opens")}
 {date("ballotClose", "Ballot closes")}
