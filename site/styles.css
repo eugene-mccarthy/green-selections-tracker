@@ -102,15 +102,22 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 .map .fill { fill: var(--c); }
 
 /* Map */
-.map svg { width: 100%; height: auto; display: block; max-height: 78vh; }
+.map { position: relative; }
+.map svg { width: 100%; height: auto; display: block; max-height: 78vh; touch-action: pan-y; user-select: none; }
+.map svg.zoomed { touch-action: none; cursor: grab; }
+.map svg.zoomed:active { cursor: grabbing; }
+.zoom-ctl { position: absolute; top: .25rem; right: .25rem; z-index: 1; display: flex; flex-direction: column; gap: .25rem; }
+.zoom-ctl button { font: inherit; font-weight: 700; min-width: 2.25rem; height: 2.25rem; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.zoom-ctl button[data-zoom="reset"] { font-size: .75rem; font-weight: 600; }
+.zoom-ctl button:disabled { opacity: .4; cursor: default; }
+.zoom-ctl button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .map .cell { cursor: pointer; outline: none; }
 .map .fill { stroke: var(--surface-1); stroke-width: 1.5; }
 .map .ghost { fill: var(--surface-1); stroke: var(--border); stroke-width: .8; }
 .map .cell[data-s="No news yet"] .ghost + .fill { fill: var(--s-none-vote); }
-/* Selection completed: a full-size dark hex with a white tick, whichever size mode is on */
+/* Selection completed: a full-size dark hex, whichever size mode is on */
 .map .cell[data-s="Selected"] .ghost { fill: var(--s-6); stroke: var(--s-6); }
 .map .cell[data-s="Selected"] .fill { fill: var(--s-6); }
-.map .tick { fill: none; stroke: var(--surface-1); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .map .ghost + .fill { stroke-width: .6; }
 .map .cell:hover .fill, .map .cell:focus .fill { stroke: var(--text-primary); stroke-width: 2; }
 .map .cell:hover .ghost, .map .cell:focus .ghost { stroke: var(--text-primary); stroke-width: 1.2; }

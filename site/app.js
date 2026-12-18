@@ -169,13 +169,23 @@ function renderMap() {
     if (!s) return "";
     const r = byVote ? size * voteScale(s.green2024) : size;
     return `<g class="cell" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(statusLabel(s.status))}, 2024 Green vote ${fmtPct(s.green2024)}">
-      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>${s.status === "Selected" ? `<path class="tick" d="M${(p.x - 5).toFixed(2)} ${(p.y + 0.3).toFixed(2)}l3.3 3.3l6.6 -6.6"></path>` : ""}</g>`;
+      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path></g>`;
   }).join("");
-  $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
+  const full = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  if (!VIEW.cur) VIEW.cur = { ...full };
+  $("#map").innerHTML = `<div class="zoom-ctl" role="group" aria-label="Map zoom">
+      <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+      <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
+      <button type="button" data-zoom="reset" aria-label="Show the whole map">Reset</button>
+    </div><svg viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
   $("#size-key").innerHTML = byVote ? `<span>2024 Green vote</span>${[5, 20, 50].map((v) => `<svg viewBox="-11 -11 22 22" width="22" height="22"><path d="${hexPath(0, 0, 10 * voteScale(v))}"></path></svg>${v}%`).join("")}` : "";
   document.querySelectorAll(".seg-toggle button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === state.mapSize));
   const svg = $("#map svg");
-  svg.addEventListener("click", (e) => { const g = e.target.closest(".cell"); if (g) openSeat(g.dataset.code); });
+  setupZoom(svg, full);
+  svg.addEventListener("click", (e) => {
+    if (VIEW.dragged) { VIEW.dragged = false; return; } // a pan or pinch, not a click
+    const g = e.target.closest(".cell"); if (g) openSeat(g.dataset.code);
+  });
   svg.addEventListener("keydown", (e) => {
     const g = e.target.closest(".cell");
     if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSeat(g.dataset.code); }
@@ -188,6 +198,75 @@ function renderMap() {
   });
   highlightMap();
 }
+// Zoom and pan: + / − buttons, double-click, pinch (touch or trackpad), Ctrl + scroll, drag to move.
+const VIEW = { cur: null, dragged: false };
+function setupZoom(svg, full) {
+  const MAX = 8;
+  const zoomed = () => VIEW.cur.w < full.w - 0.01;
+  const apply = () => {
+    const c = VIEW.cur;
+    c.w = Math.min(full.w, Math.max(full.w / MAX, c.w)); c.h = c.w * full.h / full.w;
+    c.x = Math.min(full.x + full.w - c.w, Math.max(full.x, c.x));
+    c.y = Math.min(full.y + full.h - c.h, Math.max(full.y, c.y));
+    svg.setAttribute("viewBox", `${c.x} ${c.y} ${c.w} ${c.h}`);
+    svg.classList.toggle("zoomed", zoomed());
+    $("#map [data-zoom=reset]").hidden = !zoomed();
+    $("#map [data-zoom=out]").disabled = !zoomed();
+    $("#map [data-zoom=in]").disabled = c.w <= full.w / MAX + 0.01;
+  };
+  const toSvg = (cx, cy) => {
+    const p = svg.createSVGPoint(); p.x = cx; p.y = cy;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  };
+  const zoomAt = (k, pt) => {
+    const c = VIEW.cur;
+    pt = pt || { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+    c.x = pt.x - (pt.x - c.x) / k; c.y = pt.y - (pt.y - c.y) / k; c.w /= k;
+    apply();
+  };
+  apply();
+  $("#map .zoom-ctl").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.zoom === "in") zoomAt(1.6);
+    if (b.dataset.zoom === "out") zoomAt(1 / 1.6);
+    if (b.dataset.zoom === "reset") { VIEW.cur = { ...full }; apply(); }
+  });
+  svg.addEventListener("dblclick", (e) => { e.preventDefault(); zoomAt(2, toSvg(e.clientX, e.clientY)); });
+  svg.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return; // plain scrolling still scrolls the page
+    e.preventDefault();
+    zoomAt(Math.exp(-e.deltaY * 0.01), toSvg(e.clientX, e.clientY));
+  }, { passive: false });
+  const pts = new Map();
+  let last = null;
+  const snapshot = () => {
+    const a = [...pts.values()];
+    if (a.length === 1) return { x: a[0].x, y: a[0].y, d: 0 };
+    return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+  };
+  svg.addEventListener("pointerdown", (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    last = snapshot(); VIEW.dragged = false;
+  });
+  svg.addEventListener("pointermove", (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (Math.hypot(p.x - p.x0, p.y - p.y0) > 5) VIEW.dragged = true;
+    if (!VIEW.dragged) return;
+    if (pts.size === 1 && !zoomed()) return; // nothing to pan at full size
+    svg.setPointerCapture?.(e.pointerId);
+    const now = snapshot();
+    const scale = svg.getScreenCTM().a;
+    if (pts.size >= 2 && last.d && now.d) zoomAt(now.d / last.d, toSvg(now.x, now.y));
+    VIEW.cur.x -= (now.x - last.x) / scale; VIEW.cur.y -= (now.y - last.y) / scale;
+    apply();
+    last = now;
+  });
+  const up = (e) => { pts.delete(e.pointerId); last = pts.size ? snapshot() : null; };
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", up);
+}
+
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".seg-toggle button"); if (!b) return;
   state.mapSize = b.dataset.size; renderMap();
