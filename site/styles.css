@@ -107,6 +107,10 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 .map .fill { stroke: var(--surface-1); stroke-width: 1.5; }
 .map .ghost { fill: var(--surface-1); stroke: var(--border); stroke-width: .8; }
 .map .cell[data-s="No news yet"] .ghost + .fill { fill: var(--s-none-vote); }
+/* Selection completed: a full-size dark hex with a white tick, whichever size mode is on */
+.map .cell[data-s="Selected"] .ghost { fill: var(--s-6); stroke: var(--s-6); }
+.map .cell[data-s="Selected"] .fill { fill: var(--s-6); }
+.map .tick { fill: none; stroke: var(--surface-1); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .map .ghost + .fill { stroke-width: .6; }
 .map .cell:hover .fill, .map .cell:focus .fill { stroke: var(--text-primary); stroke-width: 2; }
 .map .cell:hover .ghost, .map .cell:focus .ghost { stroke: var(--text-primary); stroke-width: 1.2; }
@@ -154,6 +158,8 @@ table.seats { width: 100%; border-collapse: collapse; font-size: .95rem; }
 
 .pill { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; }
+.pill.done { font-weight: 600; color: var(--s-6); background: color-mix(in srgb, var(--s-6) 12%, transparent); padding: .1rem .5rem .1rem .4rem; border-radius: 999px; gap: .3rem; }
+.pill.done::before { display: none; }
 
 /* Detail dialog */
 dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space); width: min(36rem, 100% - 2rem); background: var(--surface-1); color: var(--text-primary); }

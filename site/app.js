@@ -78,6 +78,10 @@ const fmtTime = (t) => {
   return `, ${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
 };
 
+const TICK = `<svg class="pill-tick" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>`;
+const statusLabel = (st) => st === "Selected" ? "Candidate selected" : st;
+const statusPill = (st) => `<span class="pill${st === "Selected" ? " done" : ""}" data-s="${esc(st)}">${st === "Selected" ? TICK : ""}${esc(statusLabel(st))}</span>`;
+
 function nextDate(seat) {
   const upcoming = Object.entries(seat.dates).filter(([, d]) => d && d >= today).sort((a, b) => a[1].localeCompare(b[1]));
   return upcoming[0] ? { key: upcoming[0][0], date: upcoming[0][1] } : null;
@@ -123,11 +127,11 @@ function renderProgress() {
   const counts = statusCounts();
   const total = DATA.seats.length;
   $("#progress").innerHTML = counts.map(([s, n]) =>
-    `<div class="seg" data-s="${esc(s)}" style="flex:${n}" data-tip="<strong>${esc(s)}</strong>${n} seat${n === 1 ? "" : "s"} (${Math.round(n / total * 100)}%)"></div>`).join("");
+    `<div class="seg" data-s="${esc(s)}" style="flex:${n}" data-tip="<strong>${esc(statusLabel(s))}</strong>${n} seat${n === 1 ? "" : "s"} (${Math.round(n / total * 100)}%)"></div>`).join("");
   $("#progress").setAttribute("role", "img");
   $("#progress").setAttribute("aria-label", counts.map(([s, n]) => `${s}: ${n}`).join(", "));
   $("#legend").innerHTML = counts.map(([s, n]) =>
-    `<li><button type="button" data-filter="${esc(s)}"><span class="swatch" data-s="${esc(s)}"></span>${esc(s)} <span class="n">${n}</span></button></li>`).join("");
+    `<li><button type="button" data-filter="${esc(s)}"><span class="swatch" data-s="${esc(s)}"></span>${esc(statusLabel(s))} <span class="n">${n}</span></button></li>`).join("");
   $("#legend").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-filter]");
     if (!b) return;
@@ -164,8 +168,8 @@ function renderMap() {
     const s = bySeat.get(p.code);
     if (!s) return "";
     const r = byVote ? size * voteScale(s.green2024) : size;
-    return `<g class="cell" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}, 2024 Green vote ${fmtPct(s.green2024)}">
-      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path></g>`;
+    return `<g class="cell" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(statusLabel(s.status))}, 2024 Green vote ${fmtPct(s.green2024)}">
+      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>${s.status === "Selected" ? `<path class="tick" d="M${(p.x - 4.2).toFixed(2)} ${(p.y + 0.2).toFixed(2)}l2.8 2.8l5.6 -5.6"></path>` : ""}</g>`;
   }).join("");
   $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
   $("#size-key").innerHTML = byVote ? `<span>2024 Green vote</span>${[5, 20, 50].map((v) => `<svg viewBox="-11 -11 22 22" width="22" height="22"><path d="${hexPath(0, 0, 10 * voteScale(v))}"></path></svg>${v}%`).join("")}` : "";
@@ -180,7 +184,7 @@ function renderMap() {
     const g = e.target.closest(".cell"); if (!g) return;
     const s = bySeat.get(g.dataset.code);
     const c = candBySeat.get(s.code) || [];
-    g.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : ""}${!s.selected && c.length ? `<br>${c.length} candidate${c.length === 1 ? "" : "s"}` : ""}<br>2024 Green vote: ${fmtPct(s.green2024)}`;
+    g.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(statusLabel(s.status))}${s.selected ? ": " + esc(s.selected) : ""}${!s.selected && c.length ? `<br>${c.length} candidate${c.length === 1 ? "" : "s"}` : ""}<br>2024 Green vote: ${fmtPct(s.green2024)}`;
   });
   highlightMap();
 }
@@ -218,7 +222,7 @@ function renderLatest() {
 
 function setupFilters() {
   const sSel = $("#f-status");
-  for (const [s] of statusCounts()) sSel.add(new Option(s, s));
+  for (const [s] of statusCounts()) sSel.add(new Option(statusLabel(s), s));
   const regions = [...new Set(DATA.seats.map((s) => s.region))].sort();
   for (const r of regions) $("#f-region").add(new Option(r, r));
   const on = (sel, ev, fn) => $(sel).addEventListener(ev, () => { fn(); state.shown = CONFIG.pageSize; renderTable(); highlightMap(); });
@@ -251,7 +255,7 @@ function renderTable() {
     const open = state.open.has(s.code);
     return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
       <th scope="row"><button type="button" aria-expanded="${open}" aria-controls="d-${s.code}" data-toggle="${s.code}"><span class="chev" aria-hidden="true"></span>${esc(s.name)}</button></th>
-      <td><span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></td>
+      <td>${statusPill(s.status)}</td>
       <td>${cands}</td>
       <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
       <td>${esc(s.region)}</td></tr>
@@ -305,7 +309,7 @@ function seatDetail(s, { heading = true } = {}) {
   const camp = campaignBadge(s.campaigning);
   return `<div class="detail">
     ${heading ? `<h3 id="d-title">${esc(s.name)}</h3>
-    <p class="meta">${esc(s.region)} · <span class="pill" data-s="${esc(s.status)}">${esc(s.status)}</span></p>` : ""}
+    <p class="meta">${esc(s.region)} · ${statusPill(s.status)}</p>` : ""}
     ${s.selected ? `<h4>Selected candidate</h4><p>${esc(s.selected)}</p>` : ""}
     <h4>Candidates</h4>
     ${c.length ? `<ul class="cands">${c.map(candidateItem).join("")}</ul>` : `<p class="empty">No candidates listed. Are we missing something? ${CONFIG.correctionsUrl ? `<a href="${esc(CONFIG.correctionsUrl)}">Fill out the form here</a>.` : ""}</p>`}
