@@ -169,7 +169,7 @@ function renderMap() {
     if (!s) return "";
     const r = byVote ? size * voteScale(s.green2024) : size;
     return `<g class="cell" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(statusLabel(s.status))}, 2024 Green vote ${fmtPct(s.green2024)}">
-      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>${s.status === "Selected" ? `<path class="tick" d="M${(p.x - 4.2).toFixed(2)} ${(p.y + 0.2).toFixed(2)}l2.8 2.8l5.6 -5.6"></path>` : ""}</g>`;
+      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>${s.status === "Selected" ? `<path class="tick" d="M${(p.x - 5).toFixed(2)} ${(p.y + 0.3).toFixed(2)}l3.3 3.3l6.6 -6.6"></path>` : ""}</g>`;
   }).join("");
   $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
   $("#size-key").innerHTML = byVote ? `<span>2024 Green vote</span>${[5, 20, 50].map((v) => `<svg viewBox="-11 -11 22 22" width="22" height="22"><path d="${hexPath(0, 0, 10 * voteScale(v))}"></path></svg>${v}%`).join("")}` : "";
@@ -256,12 +256,13 @@ function renderTable() {
     return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
       <th scope="row"><button type="button" aria-expanded="${open}" aria-controls="d-${s.code}" data-toggle="${s.code}"><span class="chev" aria-hidden="true"></span>${esc(s.name)}</button></th>
       <td>${statusPill(s.status)}</td>
+      <td class="camp-cell">${s.status === "Nominations open" ? campaignMark(s.campaigning) : ""}</td>
       <td>${cands}</td>
       <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
       <td>${esc(s.region)}</td></tr>
-    <tr class="seat-detail" id="d-${s.code}"${open ? "" : " hidden"}><td colspan="5">${open ? seatDetail(s, { heading: false }) : ""}</td></tr>`;
+    <tr class="seat-detail" id="d-${s.code}"${open ? "" : " hidden"}><td colspan="6">${open ? seatDetail(s, { heading: false }) : ""}</td></tr>`;
   }).join("");
-  $("#rows").innerHTML = html || `<tr><td colspan="5" class="empty">No seats match.</td></tr>`;
+  $("#rows").innerHTML = html || `<tr><td colspan="6" class="empty">No seats match.</td></tr>`;
   const old = document.querySelector(".more"); if (old) old.remove();
   if (rows.length > state.shown) {
     const more = document.createElement("div");
@@ -289,14 +290,23 @@ function candidateItem(x) {
   const go = x.greensOrganise
     ? `<span class="go yes">Endorsed by Greens Organise</span>${x.greensOrganiseSource ? " " + link(x.greensOrganiseSource) : ""}`
     : "";
-  return `<li class="cand">
+  const initials = x.name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const pic = x.photo
+    ? `<img class="avatar" src="${esc(x.photo)}" alt="" width="48" height="48" loading="lazy">`
+    : `<span class="avatar initials" aria-hidden="true">${esc(initials)}</span>`;
+  return `<li class="cand">${pic}<div class="cand-body">
     <div class="cand-head"><strong>${esc(x.name)}</strong> <span class="small">${esc(x.status)}${x.announced ? `, announced ${fmt(x.announced)}` : ""}</span></div>
     <div class="cand-links">${x.social ? link(x.social, esc(socialLabel(x.social))) : ""}${x.source && x.source !== x.social ? ` · ${link(x.source, "Announcement")}` : ""}</div>
     ${go ? `<div class="cand-go">${go}</div>` : ""}
     ${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ""}
-  </li>`;
+  </div></li>`;
 }
 
+function campaignMark(c) {
+  if (c === "allowed") return `<span class="camp-mark yes" title="Campaigning allowed"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Yes</span>`;
+  if (c === "not allowed") return `<span class="camp-mark no" title="No campaigning"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>No</span>`;
+  return "";
+}
 function campaignBadge(c) {
   if (c === "allowed") return `<span class="camp yes"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Campaigning allowed</span>`;
   if (c === "not allowed") return `<span class="camp no" title="Candidates can only use the official hustings and statements"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>No campaigning</span>`;

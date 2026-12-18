@@ -28,6 +28,17 @@ SEAT_STATUSES = [
 CAND_STATUSES = [
     "Declared", "Shortlisted", "Selected", "Not selected", "Withdrawn",
 ]
+def photo(v, where, warnings):
+    """A photo path inside site/ (e.g. photos/name.jpg); blank if the file isn't there."""
+    v = (v or "").strip().lstrip("/")
+    if v.startswith("site/"):
+        v = v[5:]
+    if v and not os.path.isfile(os.path.join(ROOT, "site", v)):
+        warnings.append(f"{where}: photo '{v}' not found, left out")
+        return ""
+    return v
+
+
 def close_time(v, where):
     v = (v or "").strip()
     if v and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
@@ -156,6 +167,7 @@ def main():
             "added": date(d.get("added"), where) or date(d.get("announced"), where),
             "source": url(d.get("source"), where),
             "social": url(d.get("social"), where),
+            "photo": photo(d.get("photo"), where, warnings),
             "greensOrganise": bool(d.get("greensOrganise")),
             "greensOrganiseSource": url(d.get("greensOrganiseSource"), where),
             "notes": clean(d.get("notes")),

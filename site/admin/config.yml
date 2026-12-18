@@ -1308,6 +1308,13 @@ collections:
         required: false
         hint: "Their campaign or personal profile, e.g. https://www.instagram.com/name/"
         pattern: ["^https?://", "Must be a link starting http:// or https://"]
+      - name: photo
+        label: Photo
+        widget: image
+        required: false
+        media_folder: /site/photos
+        public_folder: photos
+        hint: "A headshot. It's shown small and round, so a square-ish photo with the face in the middle works best."
       - name: greensOrganise
         label: Endorsed by Greens Organise
         widget: boolean
