@@ -234,3 +234,28 @@ dialog ul { margin: 0; padding-left: 1.1rem; }
 .camp-mark { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; }
 .camp-mark.yes { color: var(--s-4); }
 .camp-mark.no { color: var(--text-secondary); }
+
+/* Countdowns */
+.countdown { display: inline-block; font-size: .8rem; font-weight: 600; color: var(--s-4); white-space: nowrap; }
+.countdown.soon { color: #b45309; }
+@media (prefers-color-scheme: dark) { .countdown.soon { color: #f5b971; } }
+
+/* Share link */
+.share { margin: .75rem 0 .25rem; }
+.copy-link { font: inherit; font-size: .85rem; padding: .3rem .7rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+
+/* Phone: table rows become cards */
+@media (max-width: 640px) {
+  table.seats thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.seats, .seats tbody { display: block; }
+  .seats tr.seat-row { display: block; padding: .7rem 0; border-bottom: 1px solid var(--grid); }
+  .seats tr.seat-row > * { border: 0; padding: 0; }
+  .seats tr.seat-row > th { display: block; font-size: 1rem; margin-bottom: .3rem; }
+  .seats tr.seat-row > td { display: grid; grid-template-columns: 9.5rem 1fr; gap: .75rem; padding: .1rem 0; }
+  .seats tr.seat-row > td::before { content: attr(data-label); font-size: .78rem; color: var(--text-secondary); padding-top: .15rem; }
+  .seats tr.seat-row > td:has(> .v:empty) { display: none; }
+  .seats tr.seat-detail { display: block; }
+  .seats tr.seat-detail[hidden] { display: none; }
+  .seats tr.seat-detail > td { display: block; padding: .25rem 0 1rem; }
+  .table-wrap { overflow-x: visible; }
+}

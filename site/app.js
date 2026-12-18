@@ -27,7 +27,7 @@ const fmt = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { d
 const fmtShort = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
 const safeUrl = (u) => /^https?:\/\//.test(u || "") ? u : "";
 
-let DATA, HEX, bySeat, candBySeat;
+let DATA, HEX, bySeat, bySlug, candBySeat;
 const state = { q: "", status: "", region: "", news: true, shown: CONFIG.pageSize, open: new Set(), mapSize: "vote" };
 
 async function load() {
@@ -38,12 +38,14 @@ async function load() {
   DATA = data; HEX = hex.hexes;
   applyDeadlines();
   bySeat = new Map(DATA.seats.map((s) => [s.code, s]));
+  bySlug = new Map(DATA.seats.map((s) => [slugOf(s.name), s]));
   candBySeat = new Map();
   for (const c of DATA.candidates) {
     if (!candBySeat.has(c.code)) candBySeat.set(c.code, []);
     candBySeat.get(c.code).push(c);
   }
   render();
+  openFromHash();
 }
 
 // Close a selection on the site the moment its deadline passes (UK time), rather than
@@ -71,6 +73,16 @@ function applyDeadlines() {
   clearTimeout(deadlineTimer);
   // If the page is left open, flip the next one when it closes (timers cap at ~24 days).
   if (next - now < 864e5) deadlineTimer = setTimeout(() => { applyDeadlines(); render(); }, next - now + 1000);
+}
+const slugOf = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// "closes in 6 hours" for selections still taking applications
+function closesIn(s) {
+  if (s.status !== "Nominations open" || !s.dates.nomClose) return "";
+  const ms = londonTime(s.dates.nomClose, s.nomCloseTime).getTime() - Date.now();
+  if (ms <= 0) return "";
+  const mins = Math.round(ms / 6e4), hrs = Math.round(ms / 36e5), days = Math.round(ms / 864e5);
+  const txt = mins < 60 ? `${mins} min` : hrs < 48 ? `${hrs} hour${hrs === 1 ? "" : "s"}` : `${days} days`;
+  return `<span class="countdown${ms < 864e5 ? " soon" : ""}">closes in ${txt}</span>`;
 }
 const fmtTime = (t) => {
   if (!t) return "";
@@ -164,6 +176,7 @@ function renderMap() {
   const minX = Math.min(...pts.map((p) => p.x)) - w, maxX = Math.max(...pts.map((p) => p.x)) + w;
   const minY = Math.min(...pts.map((p) => p.y)) - h, maxY = Math.max(...pts.map((p) => p.y)) + h;
   const byVote = state.mapSize === "vote";
+  for (const p of pts) CENTRES.set(p.code, p);
   const cells = pts.map((p) => {
     const s = bySeat.get(p.code);
     if (!s) return "";
@@ -199,7 +212,21 @@ function renderMap() {
   highlightMap();
 }
 // Zoom and pan: + / − buttons, double-click, pinch (touch or trackpad), Ctrl + scroll, drag to move.
-const VIEW = { cur: null, dragged: false };
+const VIEW = { cur: null, dragged: false, full: null, apply: null };
+const CENTRES = new Map();
+// Zoom the map to fit some seats (null = the whole map).
+function fitMap(codes) {
+  if (!VIEW.apply) return;
+  const f = VIEW.full;
+  if (!codes) { VIEW.cur = { ...f }; return VIEW.apply(); }
+  const ps = codes.map((c) => CENTRES.get(c)).filter(Boolean); if (!ps.length) return;
+  const pad = 40;
+  const x0 = Math.min(...ps.map((p) => p.x)) - pad, x1 = Math.max(...ps.map((p) => p.x)) + pad;
+  const y0 = Math.min(...ps.map((p) => p.y)) - pad, y1 = Math.max(...ps.map((p) => p.y)) + pad;
+  const w = Math.max(x1 - x0, (y1 - y0) * f.w / f.h, f.w / 4); // keep some surroundings for context
+  VIEW.cur = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - (w * f.h / f.w) / 2, w };
+  VIEW.apply();
+}
 function setupZoom(svg, full) {
   const MAX = 8;
   const zoomed = () => VIEW.cur.w < full.w - 0.01;
@@ -224,6 +251,7 @@ function setupZoom(svg, full) {
     c.x = pt.x - (pt.x - c.x) / k; c.y = pt.y - (pt.y - c.y) / k; c.w /= k;
     apply();
   };
+  VIEW.full = full; VIEW.apply = apply;
   apply();
   $("#map .zoom-ctl").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -288,7 +316,7 @@ function upcomingEvents() {
 function renderUpcoming() {
   const ev = upcomingEvents().slice(0, 8);
   $("#upcoming").innerHTML = ev.length
-    ? ev.map((e) => `<li><span class="when">${fmtShort(e.date)}</span><span class="what">${DATE_LABELS[e.key]}: <button type="button" data-code="${e.seat.code}">${esc(e.seat.name)}</button></span></li>`).join("")
+    ? ev.map((e) => `<li><span class="when">${fmtShort(e.date)}</span><span class="what">${DATE_LABELS[e.key]}: <button type="button" data-code="${e.seat.code}">${esc(e.seat.name)}</button>${e.key === "nomClose" ? " " + closesIn(e.seat) : ""}</span></li>`).join("")
     : `<p class="empty">No selection dates have been announced for the next ${CONFIG.upcomingDays} days.</p>`;
 }
 
@@ -309,6 +337,14 @@ function setupFilters() {
   on("#f-status", "change", () => (state.status = sSel.value));
   on("#f-region", "change", () => (state.region = $("#f-region").value));
   on("#f-news", "change", () => (state.news = $("#f-news").checked));
+  let t;
+  const follow = () => { clearTimeout(t); t = setTimeout(() => {
+    if (!state.q && !state.region) return fitMap(null);
+    const codes = filtered({ ignoreNews: true }).map((s) => s.code);
+    if (codes.length) fitMap(codes);
+  }, 250); };
+  $("#q").addEventListener("input", follow);
+  $("#f-region").addEventListener("change", follow);
 }
 
 function filtered({ ignoreNews = false } = {}) {
@@ -334,11 +370,11 @@ function renderTable() {
     const open = state.open.has(s.code);
     return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
       <th scope="row"><button type="button" aria-expanded="${open}" aria-controls="d-${s.code}" data-toggle="${s.code}"><span class="chev" aria-hidden="true"></span>${esc(s.name)}</button></th>
-      <td>${statusPill(s.status)}</td>
-      <td class="camp-cell">${s.status !== "Selected" ? campaignMark(s.campaigning) : ""}</td>
-      <td>${cands}</td>
-      <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
-      <td>${esc(s.region)}</td></tr>
+      <td data-label="Status"><span class="v">${statusPill(s.status)}</span></td>
+      <td class="camp-cell" data-label="Campaigning allowed?"><span class="v">${s.status !== "Selected" ? campaignMark(s.campaigning) : ""}</span></td>
+      <td data-label="Candidates"><span class="v">${cands}</span></td>
+      <td data-label="Next date"><span class="v">${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}${nd.key === "nomClose" ? " " + closesIn(s) : ""}` : ""}</span></td>
+      <td data-label="Region"><span class="v">${esc(s.region)}</span></td></tr>
     <tr class="seat-detail" id="d-${s.code}"${open ? "" : " hidden"}><td colspan="6">${open ? seatDetail(s, { heading: false }) : ""}</td></tr>`;
   }).join("");
   $("#rows").innerHTML = html || `<tr><td colspan="6" class="empty">No seats match.</td></tr>`;
@@ -407,6 +443,7 @@ function seatDetail(s, { heading = true } = {}) {
       ${camp ? `<div><h4>Campaigning</h4><p>${camp}</p></div>` : ""}
     </div>
     ${s.notes ? `<h4>Notes</h4><p>${esc(s.notes)}</p>` : ""}
+    <p class="share"><button type="button" class="copy-link" data-slug="${slugOf(s.name)}">Copy link to this seat</button></p>
     ${s.source ? `<p class="small">Source: ${s.source.includes("members25.greenparty.org.uk") ? "Green Party candidate hub (members only)" : link(s.source)}</p>` : ""}
   </div>`;
 }
@@ -415,7 +452,23 @@ function openSeat(code) {
   const s = bySeat.get(code); if (!s) return;
   $("#d-body").innerHTML = seatDetail(s);
   $("#detail").showModal();
+  setHash(s);
 }
+function setHash(s) { history.replaceState(null, "", s ? "#" + slugOf(s.name) : location.pathname + location.search); }
+$("#detail").addEventListener("close", () => { if (bySlug.get(location.hash.slice(1))) setHash(null); });
+// Open a seat from a shared link (…/#peckham): in the table if it's listed there, otherwise in the pop-up.
+function openFromHash() {
+  const s = bySlug.get(decodeURIComponent(location.hash.slice(1))); if (!s) return;
+  if (!filtered().includes(s)) { state.q = ""; state.status = ""; state.region = ""; state.news = false;
+    $("#q").value = ""; $("#f-status").value = ""; $("#f-region").value = ""; $("#f-news").checked = false; renderTable(); highlightMap(); }
+  const idx = filtered().indexOf(s);
+  if (idx >= state.shown) { state.shown = idx + 1; renderTable(); }
+  if (!state.open.has(s.code)) toggleSeat(s.code);
+  document.querySelector(`tr[data-toggle="${s.code}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  fitMap([s.code]);
+}
+addEventListener("hashchange", openFromHash);
+setInterval(() => { if (DATA) { renderUpcoming(); renderTable(); } }, 6e4); // keep countdowns current
 
 function toggleSeat(code) {
   const open = !state.open.has(code);
@@ -427,6 +480,8 @@ function toggleSeat(code) {
   row.querySelector("button").setAttribute("aria-expanded", open);
   det.hidden = !open;
   det.firstElementChild.innerHTML = open ? seatDetail(bySeat.get(code), { heading: false }) : "";
+  if (open) setHash(bySeat.get(code));
+  else if (bySlug.get(location.hash.slice(1))?.code === code) setHash(null);
 }
 
 function setupSuggest() {
@@ -452,6 +507,13 @@ function setupSuggest() {
 
 // Shared: open seat from any button with data-code; tooltips from data-tip.
 document.addEventListener("click", (e) => {
+  const cp = e.target.closest(".copy-link");
+  if (cp) {
+    const url = location.origin + location.pathname + "#" + cp.dataset.slug;
+    navigator.clipboard?.writeText(url).then(() => { cp.textContent = "Link copied"; setTimeout(() => (cp.textContent = "Copy link to this seat"), 2000); },
+      () => prompt("Copy this link:", url));
+    return;
+  }
   if (e.target.closest(".seat-detail a")) return;
   const t = e.target.closest("[data-toggle]");
   if (t) { toggleSeat(t.dataset.toggle); return; }
