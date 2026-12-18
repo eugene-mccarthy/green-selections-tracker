@@ -28,7 +28,7 @@ const fmtShort = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { 
 const safeUrl = (u) => /^https?:\/\//.test(u || "") ? u : "";
 
 let DATA, HEX, bySeat, candBySeat;
-const state = { q: "", status: "", region: "", news: true, shown: CONFIG.pageSize, open: new Set() };
+const state = { q: "", status: "", region: "", news: true, shown: CONFIG.pageSize, open: new Set(), mapSize: "vote" };
 
 async function load() {
   const [data, hex] = await Promise.all([
@@ -104,6 +104,19 @@ function renderProgress() {
 }
 
 // Hex map: "odd-r" layout, pointy-top hexagons; r grows northward.
+// Hex area is proportional to the 2024 Green vote share; a floor keeps tiny shares visible.
+const VOTE_CAP = 60, MIN_SCALE = 0.2;
+const voteScale = (share) => Math.max(MIN_SCALE, Math.sqrt(Math.min(share ?? 0, VOTE_CAP) / VOTE_CAP));
+const hexPath = (cx, cy, r) => {
+  let d = "";
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 180 * (60 * i - 30);
+    d += (i ? "L" : "M") + (cx + r * Math.cos(a)).toFixed(2) + " " + (cy + r * Math.sin(a)).toFixed(2);
+  }
+  return d + "Z";
+};
+const fmtPct = (v) => v == null ? "no result" : `${v.toFixed(1)}%`;
+
 function renderMap() {
   const size = 10, w = Math.sqrt(3) * size, h = 2 * size;
   const pts = [];
@@ -113,38 +126,40 @@ function renderMap() {
   }
   const minX = Math.min(...pts.map((p) => p.x)) - w, maxX = Math.max(...pts.map((p) => p.x)) + w;
   const minY = Math.min(...pts.map((p) => p.y)) - h, maxY = Math.max(...pts.map((p) => p.y)) + h;
-  const hexPath = (cx, cy) => {
-    let d = "";
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI / 180 * (60 * i - 30);
-      d += (i ? "L" : "M") + (cx + size * Math.cos(a)).toFixed(1) + " " + (cy + size * Math.sin(a)).toFixed(1);
-    }
-    return d + "Z";
-  };
-  const paths = pts.map((p) => {
+  const byVote = state.mapSize === "vote";
+  const cells = pts.map((p) => {
     const s = bySeat.get(p.code);
     if (!s) return "";
-    return `<path d="${hexPath(p.x, p.y)}" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}"></path>`;
+    const r = byVote ? size * voteScale(s.green2024) : size;
+    return `<g class="cell" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}, 2024 Green vote ${fmtPct(s.green2024)}">
+      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path></g>`;
   }).join("");
-  $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status. The seat list below has the same information.">${paths}</svg>`;
+  $("#map").innerHTML = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection status${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
+  $("#size-key").innerHTML = byVote ? `<span>2024 Green vote</span>${[5, 20, 50].map((v) => `<svg viewBox="-11 -11 22 22" width="22" height="22"><path d="${hexPath(0, 0, 10 * voteScale(v))}"></path></svg>${v}%`).join("")}` : "";
+  document.querySelectorAll(".seg-toggle button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === state.mapSize));
   const svg = $("#map svg");
-  svg.addEventListener("click", (e) => { const p = e.target.closest("path"); if (p) openSeat(p.dataset.code); });
+  svg.addEventListener("click", (e) => { const g = e.target.closest(".cell"); if (g) openSeat(g.dataset.code); });
   svg.addEventListener("keydown", (e) => {
-    const p = e.target.closest("path");
-    if (p && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSeat(p.dataset.code); }
+    const g = e.target.closest(".cell");
+    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSeat(g.dataset.code); }
   });
   svg.addEventListener("mouseover", (e) => {
-    const p = e.target.closest("path"); if (!p) return;
-    const s = bySeat.get(p.dataset.code);
+    const g = e.target.closest(".cell"); if (!g) return;
+    const s = bySeat.get(g.dataset.code);
     const c = candBySeat.get(s.code) || [];
-    p.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : ""}${!s.selected && c.length ? `<br>${c.length} candidate${c.length === 1 ? "" : "s"} announced` : ""}`;
+    g.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : ""}${!s.selected && c.length ? `<br>${c.length} candidate${c.length === 1 ? "" : "s"}` : ""}<br>2024 Green vote: ${fmtPct(s.green2024)}`;
   });
+  highlightMap();
 }
-
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".seg-toggle button"); if (!b) return;
+  state.mapSize = b.dataset.size; renderMap();
+});
 function highlightMap() {
-  const match = new Set(filtered().map((s) => s.code));
-  const any = state.q || state.status || state.region || state.news;
-  document.querySelectorAll("#map path").forEach((p) => p.classList.toggle("dim", !!any && !match.has(p.dataset.code)));
+  // The default "only seats with news" filter shortens the table but doesn't dim the map.
+  const match = new Set(filtered({ ignoreNews: true }).map((s) => s.code));
+  const any = state.q || state.status || state.region;
+  document.querySelectorAll("#map .cell").forEach((p) => p.classList.toggle("dim", !!any && !match.has(p.dataset.code)));
 }
 
 function upcomingEvents() {
@@ -180,11 +195,11 @@ function setupFilters() {
   on("#f-news", "change", () => (state.news = $("#f-news").checked));
 }
 
-function filtered() {
+function filtered({ ignoreNews = false } = {}) {
   return DATA.seats.filter((s) => {
     if (state.status && s.status !== state.status) return false;
     if (state.region && s.region !== state.region) return false;
-    if (state.news && !hasNews(s)) return false;
+    if (state.news && !ignoreNews && !hasNews(s)) return false;
     if (state.q) {
       const names = (candBySeat.get(s.code) || []).map((c) => c.name).join(" ");
       if (!`${s.name} ${s.selected} ${names}`.toLowerCase().includes(state.q)) return false;

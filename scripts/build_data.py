@@ -81,6 +81,7 @@ def main():
         json.dump(hex_doc, f, separators=(",", ":"))
 
     base = json.load(open(os.path.join(ROOT, "data", "seats.json"), encoding="utf-8"))
+    green24 = json.load(open(os.path.join(ROOT, "data", "green-2024.json"), encoding="utf-8"))["share"]
     by_name = {b["name"].lower(): b for b in base}
     news = {}
     for d in read_folder("selections"):
@@ -114,6 +115,7 @@ def main():
             "name": b["name"],
             "nation": b["nation"],
             "region": hexes[code]["region"],
+            "green2024": green24.get(code),
             "status": status,
             "selected": clean(d.get("selected")),
             "dates": {k: date(d.get(k), f"{where} {k}") for k in DATE_KEYS},
