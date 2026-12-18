@@ -110,7 +110,7 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 /* Selection completed: a full-size dark hex with a white tick, whichever size mode is on */
 .map .cell[data-s="Selected"] .ghost { fill: var(--s-6); stroke: var(--s-6); }
 .map .cell[data-s="Selected"] .fill { fill: var(--s-6); }
-.map .tick { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.map .tick { fill: none; stroke: var(--surface-1); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .map .ghost + .fill { stroke-width: .6; }
 .map .cell:hover .fill, .map .cell:focus .fill { stroke: var(--text-primary); stroke-width: 2; }
 .map .cell:hover .ghost, .map .cell:focus .ghost { stroke: var(--text-primary); stroke-width: 1.2; }

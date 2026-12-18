@@ -256,7 +256,7 @@ function renderTable() {
     return `<tr class="seat-row${open ? " is-open" : ""}" data-toggle="${s.code}">
       <th scope="row"><button type="button" aria-expanded="${open}" aria-controls="d-${s.code}" data-toggle="${s.code}"><span class="chev" aria-hidden="true"></span>${esc(s.name)}</button></th>
       <td>${statusPill(s.status)}</td>
-      <td class="camp-cell">${s.status === "Nominations open" ? campaignMark(s.campaigning) : ""}</td>
+      <td class="camp-cell">${s.status !== "Selected" ? campaignMark(s.campaigning) : ""}</td>
       <td>${cands}</td>
       <td>${nd ? `${DATE_LABELS[nd.key]}, ${fmtShort(nd.date)}` : ""}</td>
       <td>${esc(s.region)}</td></tr>
