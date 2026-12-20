@@ -65,13 +65,18 @@ function applyDeadlines() {
   const now = Date.now();
   let next = Infinity;
   for (const s of DATA.seats) {
+    // A published timetable opens on its own at the stated time.
+    if (s.status === "Timetable announced" && s.dates.nomOpen) {
+      const o = londonTime(s.dates.nomOpen, s.nomOpenTime || "00:00").getTime();
+      if (o <= now) s.status = "Nominations open"; else next = Math.min(next, o);
+    }
     if (s.status !== "Nominations open" || !s.dates.nomClose) continue;
     const t = londonTime(s.dates.nomClose, s.nomCloseTime).getTime();
     if (t <= now) s.status = "Nominations closed";
     else next = Math.min(next, t);
   }
   clearTimeout(deadlineTimer);
-  // If the page is left open, flip the next one when it closes (timers cap at ~24 days).
+  // If the page is left open, flip the next one when it opens or closes (timers cap at ~24 days).
   if (next - now < 864e5) deadlineTimer = setTimeout(() => { applyDeadlines(); render(); }, next - now + 1000);
 }
 const slugOf = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -430,7 +435,7 @@ function campaignBadge(c) {
 
 function seatDetail(s, { heading = true } = {}) {
   const c = candBySeat.get(s.code) || [];
-  const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}${k === "nomClose" ? fmtTime(s.nomCloseTime) : ""}</dd>`).join("");
+  const dates = Object.entries(DATE_LABELS).filter(([k]) => s.dates[k]).map(([k, l]) => `<dt>${l}</dt><dd>${fmt(s.dates[k])}${k === "nomClose" ? fmtTime(s.nomCloseTime) : k === "nomOpen" ? fmtTime(s.nomOpenTime) : ""}</dd>`).join("");
   const camp = campaignBadge(s.campaigning);
   return `<div class="detail">
     ${heading ? `<h3 id="d-title">${esc(s.name)}</h3>

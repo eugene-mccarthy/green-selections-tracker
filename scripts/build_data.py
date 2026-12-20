@@ -22,7 +22,7 @@ OUT = os.path.join(ROOT, "site", "data", "data.json")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 SEAT_STATUSES = [
-    "No news yet", "Nominations open", "Nominations closed", "Hustings",
+    "No news yet", "Timetable announced", "Nominations open", "Nominations closed", "Hustings",
     "Ballot open", "Selected", "Paused", "Not standing",
 ]
 CAND_STATUSES = [
@@ -139,6 +139,7 @@ def main():
             "selected": clean(d.get("selected")),
             "dates": {k: date(d.get(k), f"{where} {k}") for k in DATE_KEYS},
             "nomCloseTime": close_time(d.get("nomCloseTime"), where),
+            "nomOpenTime": close_time(d.get("nomOpenTime"), where),
             "campaigning": camp,
             "method": clean(d.get("method")),
             "source": url(d.get("source"), where),

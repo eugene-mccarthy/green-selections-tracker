@@ -68,6 +68,11 @@ collections:
         required: false
         hint: "Only once the local party has announced the winner publicly."
 {date("nomOpen", "Nominations open")}
+      - label: Nominations open (time)
+        name: nomOpenTime
+        widget: string
+        required: false
+        hint: "24-hour UK time, e.g. 09:00. Leave blank for the start of the day. A seat marked Timetable announced switches to Nominations open at this time."
 {date("nomClose", "Nominations close")}
       - label: Nominations close (time)
         name: nomCloseTime

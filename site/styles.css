@@ -10,6 +10,7 @@
   --focus: #1c7a3d;
   /* Ordinal ramp for selection progress, validated (light, --ordinal). */
   --s-none: #e3e7e4;
+  --s-0: #b7e0c1;
   --s-1: #76c48a;
   --s-2: #4fb06a;
   --s-3: #2f9550;
@@ -35,6 +36,7 @@
     --focus: #7fd497;
     /* Dark ramp, validated against #141a16 (--ordinal). */
     --s-none: #252d28;
+    --s-0: #1a3d27;
     --s-1: #1f5c33;
     --s-2: #2a7a45;
     --s-3: #3a9a58;
@@ -92,6 +94,7 @@ h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 
 /* Status fills */
 [data-s="No news yet"] { --c: var(--s-none); }
+[data-s="Timetable announced"] { --c: var(--s-0); }
 [data-s="Nominations open"] { --c: var(--s-1); }
 [data-s="Nominations closed"] { --c: var(--s-2); }
 [data-s="Hustings"] { --c: var(--s-3); }

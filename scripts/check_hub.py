@@ -185,9 +185,9 @@ def apply(entries, today):
                  "lastChecked": ""}
             old = {}
         st = d.get("status") or "No news yet"
-        if e["state"] == "open" and st in ("No news yet", "Nominations closed", "Paused"):
+        if e["state"] == "open" and st in ("No news yet", "Timetable announced", "Nominations closed", "Paused"):
             d["status"] = "Nominations open"
-        if e["state"] == "closed" and st in ("No news yet", "Nominations open"):
+        if e["state"] == "closed" and st in ("No news yet", "Timetable announced", "Nominations open"):
             d["status"] = "Nominations closed"
         d["nomClose"] = e["date"]
         d["nomCloseTime"] = to_24h(e["time"])
