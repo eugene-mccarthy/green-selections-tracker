@@ -518,7 +518,7 @@ function fitMap(codes) {
   VIEW.cur = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - (w * f.h / f.w) / 2, w };
   VIEW.apply();
 }
-// Zoom and pan: + / − buttons, double-click, pinch (touch or trackpad), Ctrl + scroll, drag to move.
+// Zoom and pan: + / − buttons, double-click, scroll, pinch (touch or trackpad), drag to move.
 function setupZoom(svg, full) {
   const MAX = 8;
   const zoomed = () => VIEW.cur.w < full.w - 0.01;
@@ -553,10 +553,14 @@ function setupZoom(svg, full) {
     if (b.dataset.zoom === "reset") { VIEW.cur = { ...full }; apply(); }
   });
   svg.addEventListener("dblclick", (e) => { e.preventDefault(); zoomAt(2, toSvg(e.clientX, e.clientY)); });
+  // Scrolling zooms, as on Cadrify's maps: a mouse wheel or two fingers on a trackpad. A trackpad
+  // pinch arrives as a wheel event with Ctrl held, and moves in smaller steps, so it gets a bigger factor.
+  // At full size, scrolling down still scrolls the page, so the map never traps it.
   svg.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey) return; // plain scrolling still scrolls the page
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    if (!e.ctrlKey && dy > 0 && !zoomed()) return;
     e.preventDefault();
-    zoomAt(Math.exp(-e.deltaY * 0.01), toSvg(e.clientX, e.clientY));
+    zoomAt(Math.exp(-Math.max(-200, Math.min(200, dy)) * (e.ctrlKey ? 0.01 : 0.0025)), toSvg(e.clientX, e.clientY));
   }, { passive: false });
   const pts = new Map();
   let last = null;
