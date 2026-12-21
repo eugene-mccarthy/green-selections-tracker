@@ -377,3 +377,22 @@ a.hc-row:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px;
 .hc-credit a { color: var(--hc-muted); }
 /* Once a count is open the hint has done its job */
 .hc:has(.ct-slot) .hc-foot .by-pointer, .hc:has(.ct-slot) .hc-foot .by-touch { display: none; }
+
+/* Until it is pinned the card takes no pointer, so moving off the name closes it (Cadrify ui/Tooltip). */
+#cand-card:not([data-locked]) { pointer-events: none; }
+#cand-card:not([data-locked]) .hc-foot .by-pointer { display: none; }
+#cand-card[data-locked] .hc { border-color: rgba(14, 26, 43, 0.28); }
+#cand-card[data-locked] .hc-head { padding-right: 36px; }
+.lock-hint { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-top: 1px solid var(--hc-soft); font-size: 11.5px; color: var(--hc-muted); }
+.lock-hint svg { flex: 0 0 14px; }
+.lock-track, .lock-fill { fill: none; stroke-width: 2.5; }
+.lock-track { stroke: #DCE0E6; }
+/* The circumference is 44 (2 x pi x 7): the fill runs from none to all, from twelve o'clock. */
+.lock-fill { stroke: var(--forest); stroke-linecap: round; stroke-dasharray: 44; stroke-dashoffset: 44; transform: rotate(-90deg); transform-origin: 50% 50%;
+  animation-name: lock-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes lock-fill { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .lock-fill { animation: none; stroke-dashoffset: 22; } }
+.hc-close { position: absolute; top: 4px; right: 6px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: 0; border-radius: 2px; background: none; color: var(--hc-muted); cursor: pointer; }
+.hc-close:hover { background: rgba(14, 26, 43, 0.08); color: var(--ink); }
+.hc-close:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; }

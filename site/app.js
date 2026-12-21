@@ -895,14 +895,26 @@ function route() {
 addEventListener("hashchange", route);
 setInterval(() => { if (DATA && !$("#view-home").hidden) renderDeadlines(); }, 6e4); // keep countdowns current
 
-// Hover or focus a candidate's name to see their elections. The pointer can move into the card,
-// and resting on an election opens its count beside the card (or under it where there's no room).
+// Hover or focus a candidate's name to see their elections, as Cadrify's lockable card works
+// (ui/Tooltip, ui/hoverPin). The card opens at once, but only pins open once the pointer has
+// rested on the name for LOCK_MS, shown by a ring that fills. Until then it closes as soon as the
+// pointer leaves the name, so passing over names doesn't leave cards behind. Once pinned the pointer
+// can move into the card, and resting on an election opens its count beside it.
+const LOCK_MS = 1000, CLOSE_MS = 300;
 const card = $("#cand-card");
-let hideTimer, restTimer;
-function showCard(a) {
+let hideTimer, restTimer, lockTimer;
+const locked = () => card.hasAttribute("data-locked");
+function showCard(a, { arm = true } = {}) {
   clearTimeout(hideTimer);
   if (!card.hidden && card.dataset.for === a.dataset.cand && card.dataset.at === a.getBoundingClientRect().top + "") return;
+  clearTimeout(lockTimer);
+  card.removeAttribute("data-locked");
   card.innerHTML = historyCard(a.dataset.cand);
+  const hc = card.querySelector(".hc");
+  if (arm && candByName(a.dataset.cand)?.record) {
+    hc.insertAdjacentHTML("beforeend", `<div class="lock-hint"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="7" class="lock-track"/><circle cx="10" cy="10" r="7" class="lock-fill" style="animation-duration:${LOCK_MS}ms"/></svg>Keep the pointer here to pin this open</div>`);
+    lockTimer = setTimeout(lockCard, LOCK_MS);
+  }
   card.dataset.for = a.dataset.cand;
   card.dataset.at = a.getBoundingClientRect().top + "";
   card.hidden = false;
@@ -912,8 +924,14 @@ function showCard(a) {
   card.style.left = left + scrollX + "px";
   card.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - card.offsetHeight - 6)) + scrollY + "px";
 }
-const hideCard = () => { clearTimeout(hideTimer); clearTimeout(restTimer); card.hidden = true; card.dataset.for = ""; };
-const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideCard, 220); };
+function lockCard() {
+  if (card.hidden) return;
+  card.setAttribute("data-locked", "");
+  card.querySelector(".lock-hint")?.remove();
+  card.querySelector(".hc").insertAdjacentHTML("afterbegin", `<button type="button" class="hc-close" aria-label="Close">${icon(CROSS, 13, 2)}</button>`);
+}
+const hideCard = () => { clearTimeout(hideTimer); clearTimeout(restTimer); clearTimeout(lockTimer); card.hidden = true; card.removeAttribute("data-locked"); card.dataset.for = ""; };
+const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideCard, CLOSE_MS); };
 
 // Open the count for line i of a card. A pointer on its way from a line to the count crosses
 // other lines, so once one count is open another only replaces it after the pointer rests.
@@ -944,11 +962,18 @@ document.addEventListener("pointerover", (e) => {
   if (e.pointerType === "touch") return;
   const a = e.target.closest(".cand-name");
   if (a) return showCard(a);
-  if (e.target.closest("#cand-card")) { clearTimeout(hideTimer); const row = e.target.closest(".hc-row[data-i]"); if (row) openCount(row.closest(".hc"), +row.dataset.i); }
+  if (e.target.closest("#cand-card") && locked()) { clearTimeout(hideTimer); const row = e.target.closest(".hc-row[data-i]"); if (row) openCount(row.closest(".hc"), +row.dataset.i); }
 });
 document.addEventListener("pointerout", (e) => {
-  if (e.target.closest(".cand-name, #cand-card") && !e.relatedTarget?.closest?.("#cand-card")) hideSoon();
   if (e.target.closest(".hc-row")) clearTimeout(restTimer);
+  if (!e.target.closest(".cand-name, #cand-card") || e.relatedTarget?.closest?.("#cand-card")) return;
+  if (locked()) hideSoon(); // time to cross from the name into the card
+  else if (e.target.closest(".cand-name")) hideCard(); // not pinned yet: leaving the name closes it
+});
+// A pinned card closes on its close button, on a click elsewhere, or on Escape.
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".hc-close")) return hideCard();
+  if (locked() && !e.target.closest("#cand-card, .cand-name")) hideCard();
 });
 // A click (or tap) on a line opens its count first. The next click follows the link to Democracy Club.
 document.addEventListener("click", (e) => {
@@ -957,7 +982,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("focusin", (e) => {
   const a = e.target.closest(".cand-name");
-  if (a) showCard(a); else if (!e.target.closest("#cand-card")) hideCard();
+  if (a) showCard(a, { arm: false }); else if (!e.target.closest("#cand-card")) hideCard();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
 addEventListener("hashchange", hideCard);
