@@ -90,7 +90,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .zoom-ctl button { width: 44px; height: 44px; border: 1px solid #C9D4CE; border-radius: var(--radius); background: #fff; font-size: 20px; cursor: pointer; }
 .zoom-ctl button[data-zoom=reset] { font-size: 13px; font-weight: 700; }
 .zoom-ctl button:disabled { opacity: 0.45; cursor: default; }
-.size-toggle { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; background: #fff; font-size: 14px; cursor: pointer; }
+.size-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; background: #fff; font-size: 14px; cursor: pointer; }
 .size-toggle input, .check input { width: 18px; height: 18px; accent-color: var(--forest); }
 
 /* Stage colours, shared by the map, key, table and seat pages */
@@ -357,3 +357,24 @@ a.hc-row:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px;
 .hc[data-inline] { width: auto; max-width: 448px; }
 .cand > div { min-width: 0; flex: 1; }
 @media (max-width: 575.98px) { .cand .hc[data-inline] { margin-left: -60px; } }
+
+/* Hexagons or the real map */
+.map-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.map-style { display: inline-flex; border: 1px solid #9AA5A0; border-radius: var(--radius); overflow: hidden; }
+.map-style button { min-height: 40px; padding: 0 16px; border: 0; background: #fff; color: var(--ink); font: 700 14px/1 Manrope, sans-serif; cursor: pointer; }
+.map-style button + button { border-left: 1px solid #9AA5A0; }
+.map-style button[aria-pressed="true"] { background: var(--forest); color: #fff; }
+.map-style button:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+.size-toggle[hidden] { display: none; }
+.map-loading { display: grid; place-items: center; min-height: 420px; margin: 0; color: var(--muted); }
+/* Shapes keep a hairline edge at any zoom */
+.map svg.geo .fill { vector-effect: non-scaling-stroke; stroke-width: 0.6; stroke-linejoin: round; }
+.map svg.geo .cell:hover .fill, .map svg.geo .cell:focus-visible .fill { stroke-width: 1.8; }
+.map svg.geo .cell.sel .fill { stroke-width: 2.6; }
+/* London, enlarged, over the North Sea. Hidden once the map is zoomed in. */
+.inset { position: absolute; top: 56px; right: 0; width: 31%; margin: 0; padding: 4px 6px 6px; background: #fff; border: 1px solid #C9D4CE; border-radius: 4px; }
+.inset figcaption { font-size: 12px; font-weight: 700; color: var(--muted); }
+.inset svg { display: block; width: 100%; height: auto; }
+.map.is-zoomed .inset { display: none; }
+.hc-credit { padding: 4px 12px 6px; border-top: 1px solid var(--hc-soft); color: var(--hc-subtle); font-size: 11px; }
+.hc-credit a { color: var(--hc-muted); }

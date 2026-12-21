@@ -41,7 +41,7 @@ const listWords = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") +
 const slugOf = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 let DATA, HEX, bySeat, bySlug, candBySeat;
-const state = { status: "", showAll: false, shown: CONFIG.pageSize, changesShown: CONFIG.changesShown, sel: null, mapSize: "equal" };
+const state = { status: "", showAll: false, shown: CONFIG.pageSize, changesShown: CONFIG.changesShown, sel: null, mapSize: "equal", mapView: localStorage.getItem("mapView") === "geo" ? "geo" : "hex" };
 
 async function load() {
   const [data, hex] = await Promise.all([
@@ -228,7 +228,8 @@ function historyCard(name, { inline = false } = {}) {
     <div class="hc-head"><b>${esc(name)}</b><span>${past.length ? `${plural(past.length, "election")} contested, ${won} won` : "No past elections"}</span></div>
     <div class="hc-rows">${r.contests.map(contestRow).join("")}</div>
     <div class="hc-foot"><span>${r.contests.some((x) => x.result) ? `<span class="by-pointer">${hint[0]}</span><span class="by-touch">${hint[1]}</span>` : ""}</span>
-      <a href="${esc(r.url)}" target="_blank" rel="noopener">Democracy Club record${EXTERNAL}</a></div>
+      <span><a href="${esc(r.url)}" target="_blank" rel="noopener">Democracy Club record${EXTERNAL}</a></span></div>
+    <div class="hc-credit">Built with <a href="https://cadrify.org" target="_blank" rel="noopener">Cadrify</a></div>
   </div>`;
 }
 
@@ -314,7 +315,7 @@ function selectSeat(code, { scroll = false } = {}) {
   state.sel = code;
   renderPanel();
   document.querySelectorAll("#map .cell.sel").forEach((g) => g.classList.remove("sel"));
-  document.querySelector(`#map .cell[data-code="${code}"]`)?.classList.add("sel");
+  document.querySelectorAll(`#map .cell[data-code="${code}"]`).forEach((g) => { g.classList.add("sel"); g.parentNode.append(g); });
   if (scroll && matchMedia("(max-width: 900px)").matches) $("#panel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -404,7 +405,85 @@ const hexPath = (cx, cy, r) => {
 const VIEW = { cur: null, dragged: false, full: null, apply: null };
 const CENTRES = new Map();
 
+// The map: hexagons (every seat the same size) or the real constituency shapes.
+let GEO;
 function renderMap() {
+  document.querySelectorAll(".map-style button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.mapView)));
+  $(".size-toggle").hidden = state.mapView === "geo";
+  CENTRES.clear();
+  if (state.mapView === "geo") return renderGeo();
+  renderHex();
+}
+document.querySelector(".map-style").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-view]");
+  if (!b || b.dataset.view === state.mapView) return;
+  state.mapView = b.dataset.view;
+  try { localStorage.setItem("mapView", state.mapView); } catch {}
+  VIEW.cur = null; // the two maps use different coordinates
+  renderMap();
+});
+const cellHtml = (s, inner) => `<g class="cell${s.code === state.sel ? " sel" : ""}" data-code="${s.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}">${inner}</g>`;
+// Clicks, keys and tooltips for a map's seats.
+function wireMap(svg) {
+  svg.addEventListener("click", (e) => {
+    if (VIEW.dragged) { VIEW.dragged = false; return; } // a pan or pinch, not a click
+    const g = e.target.closest(".cell"); if (g) selectSeat(g.dataset.code, { scroll: true });
+  });
+  svg.addEventListener("keydown", (e) => {
+    const g = e.target.closest(".cell");
+    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectSeat(g.dataset.code, { scroll: true }); }
+  });
+  svg.addEventListener("mouseover", (e) => {
+    const g = e.target.closest(".cell"); if (!g) return;
+    if (svg.classList.contains("geo") && g.nextElementSibling) g.parentNode.append(g); // draw its outline on top
+    const s = bySeat.get(g.dataset.code);
+    const c = candBySeat.get(s.code) || [];
+    g.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : c.length ? `, ${plural(c.length, "candidate")}` : ""}`;
+  });
+}
+const zoomControls = `<div class="zoom-ctl" role="group" aria-label="Map zoom">
+      <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+      <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
+      <button type="button" data-zoom="reset" aria-label="Show the whole map">All</button>
+    </div>`;
+// The real map, from the ONS July 2024 boundaries. Loaded the first time someone picks it.
+async function renderGeo() {
+  if (!GEO) {
+    $("#map").innerHTML = `<p class="map-loading">Loading the map…</p>`;
+    try { GEO = await fetch("data/geo.json").then((r) => r.json()); }
+    catch { $("#map").innerHTML = `<p class="map-loading">Couldn't load the map. Try the hexagons.</p>`; return; }
+    if (state.mapView !== "geo") return;
+  }
+  const [bx, by, bw, bh] = GEO.box;
+  const full = { x: bx, y: by, w: bw, h: bh };
+  const shapes = [], london = [];
+  let lx0 = Infinity, ly0 = Infinity, lx1 = -Infinity, ly1 = -Infinity;
+  for (const s of DATA.seats) {
+    const d = GEO.seats[s.code]; if (!d) continue;
+    const n = d.match(/-?[\d.]+/g).map(Number);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); }
+    CENTRES.set(s.code, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+    const cell = cellHtml(s, `<path class="fill" d="${d}"></path>`);
+    shapes.push(cell);
+    if (s.region === "London") {
+      london.push(cell);
+      lx0 = Math.min(lx0, x0); ly0 = Math.min(ly0, y0); lx1 = Math.max(lx1, x1); ly1 = Math.max(ly1, y1);
+    }
+  }
+  if (!VIEW.cur) VIEW.cur = { ...full };
+  const pad = 1;
+  $("#map").innerHTML = `${zoomControls}
+    <svg class="geo" viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Map of England and Wales constituencies coloured by selection stage. The seat list below has the same information.">${shapes.join("")}</svg>
+    ${london.length ? `<figure class="inset"><figcaption>London</figcaption>
+      <svg class="geo" viewBox="${lx0 - pad} ${ly0 - pad} ${lx1 - lx0 + 2 * pad} ${ly1 - ly0 + 2 * pad}" role="group" aria-label="London constituencies, enlarged">${london.join("")}</svg></figure>` : ""}`;
+  const [svg, inset] = document.querySelectorAll("#map svg");
+  setupZoom(svg, full);
+  wireMap(svg);
+  if (inset) wireMap(inset);
+  highlightMap();
+}
+function renderHex() {
   const size = 10, w = Math.sqrt(3) * size, h = 2 * size;
   const pts = [];
   for (const [code, hx] of Object.entries(HEX)) {
@@ -419,32 +498,14 @@ function renderMap() {
     const s = bySeat.get(p.code);
     if (!s) return "";
     const r = byVote ? size * voteScale(s.green2024) : size - 0.4;
-    return `<g class="cell${s.code === state.sel ? " sel" : ""}" data-code="${p.code}" data-s="${esc(s.status)}" tabindex="0" role="button" aria-label="${esc(s.name)}: ${esc(s.status)}">
-      ${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path></g>`;
+    return cellHtml(s, `${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>`);
   }).join("");
   const full = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   if (!VIEW.cur) VIEW.cur = { ...full };
-  $("#map").innerHTML = `<div class="zoom-ctl" role="group" aria-label="Map zoom">
-      <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
-      <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
-      <button type="button" data-zoom="reset" aria-label="Show the whole map">All</button>
-    </div><svg viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection stage${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
+  $("#map").innerHTML = `${zoomControls}<svg viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection stage${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
   const svg = $("#map svg");
   setupZoom(svg, full);
-  svg.addEventListener("click", (e) => {
-    if (VIEW.dragged) { VIEW.dragged = false; return; } // a pan or pinch, not a click
-    const g = e.target.closest(".cell"); if (g) selectSeat(g.dataset.code, { scroll: true });
-  });
-  svg.addEventListener("keydown", (e) => {
-    const g = e.target.closest(".cell");
-    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectSeat(g.dataset.code, { scroll: true }); }
-  });
-  svg.addEventListener("mouseover", (e) => {
-    const g = e.target.closest(".cell"); if (!g) return;
-    const s = bySeat.get(g.dataset.code);
-    const c = candBySeat.get(s.code) || [];
-    g.dataset.tip = `<strong>${esc(s.name)}</strong>${esc(s.status)}${s.selected ? ": " + esc(s.selected) : c.length ? `, ${plural(c.length, "candidate")}` : ""}`;
-  });
+  wireMap(svg);
   highlightMap();
 }
 $("#size-vote").addEventListener("change", (e) => { state.mapSize = e.target.checked ? "vote" : "equal"; renderMap(); });
@@ -475,6 +536,7 @@ function setupZoom(svg, full) {
     c.y = Math.min(full.y + full.h - c.h, Math.max(full.y, c.y));
     svg.setAttribute("viewBox", `${c.x} ${c.y} ${c.w} ${c.h}`);
     svg.classList.toggle("zoomed", zoomed());
+    $("#map").classList.toggle("is-zoomed", zoomed());
     $("#map [data-zoom=reset]").hidden = !zoomed();
     $("#map [data-zoom=out]").disabled = !zoomed();
     $("#map [data-zoom=in]").disabled = c.w <= full.w / MAX + 0.01;
