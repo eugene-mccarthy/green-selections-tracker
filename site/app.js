@@ -41,7 +41,7 @@ const listWords = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") +
 const slugOf = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 let DATA, HEX, bySeat, bySlug, candBySeat;
-const state = { status: "", showAll: false, shown: CONFIG.pageSize, changesShown: CONFIG.changesShown, sel: null, mapSize: "equal", mapView: localStorage.getItem("mapView") === "geo" ? "geo" : "hex" };
+const state = { status: "", showAll: false, shown: CONFIG.pageSize, changesShown: CONFIG.changesShown, sel: null, mapView: localStorage.getItem("mapView") === "geo" ? "geo" : "hex" };
 
 async function load() {
   const [data, hex] = await Promise.all([
@@ -391,9 +391,6 @@ function renderChanges() {
 
 // ---------- Map ----------
 // Hex map: "odd-r" layout, pointy-top hexagons; r grows northward.
-// When sized by vote, hex area is proportional to the 2024 Green vote share; a floor keeps tiny shares visible.
-const VOTE_CAP = 60, MIN_SCALE = 0.2;
-const voteScale = (share) => Math.max(MIN_SCALE, Math.sqrt(Math.min(share ?? 0, VOTE_CAP) / VOTE_CAP));
 const hexPath = (cx, cy, r) => {
   let d = "";
   for (let i = 0; i < 6; i++) {
@@ -409,7 +406,6 @@ const CENTRES = new Map();
 let GEO;
 function renderMap() {
   document.querySelectorAll(".map-style button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.mapView)));
-  $(".size-toggle").hidden = state.mapView === "geo";
   CENTRES.clear();
   if (state.mapView === "geo") return renderGeo();
   renderHex();
@@ -492,23 +488,20 @@ function renderHex() {
   }
   const minX = Math.min(...pts.map((p) => p.x)) - w, maxX = Math.max(...pts.map((p) => p.x)) + w;
   const minY = Math.min(...pts.map((p) => p.y)) - h, maxY = Math.max(...pts.map((p) => p.y)) + h;
-  const byVote = state.mapSize === "vote";
   for (const p of pts) CENTRES.set(p.code, p);
   const cells = pts.map((p) => {
     const s = bySeat.get(p.code);
     if (!s) return "";
-    const r = byVote ? size * voteScale(s.green2024) : size - 0.4;
-    return cellHtml(s, `${byVote ? `<path class="ghost" d="${hexPath(p.x, p.y, size - 0.6)}"></path>` : ""}<path class="fill" d="${hexPath(p.x, p.y, r)}"></path>`);
+    return cellHtml(s, `<path class="fill" d="${hexPath(p.x, p.y, size - 0.4)}"></path>`);
   }).join("");
   const full = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   if (!VIEW.cur) VIEW.cur = { ...full };
-  $("#map").innerHTML = `${zoomControls}<svg viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection stage${byVote ? ", each hexagon sized by the Green vote share in 2024" : ""}. The seat list below has the same information.">${cells}</svg>`;
+  $("#map").innerHTML = `${zoomControls}<svg viewBox="${VIEW.cur.x} ${VIEW.cur.y} ${VIEW.cur.w} ${VIEW.cur.h}" role="group" aria-label="Hex map of England and Wales constituencies coloured by selection stage. The seat list below has the same information.">${cells}</svg>`;
   const svg = $("#map svg");
   setupZoom(svg, full);
   wireMap(svg);
   highlightMap();
 }
-$("#size-vote").addEventListener("change", (e) => { state.mapSize = e.target.checked ? "vote" : "equal"; renderMap(); });
 function highlightMap() {
   document.querySelectorAll("#map .cell").forEach((p) => p.classList.toggle("dim", !!state.status && bySeat.get(p.dataset.code).status !== state.status));
 }
