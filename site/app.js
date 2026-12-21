@@ -931,7 +931,8 @@ function openCount(hc, i, atOnce) {
       side = r.right + 362 <= innerWidth - 8 ? "right" : r.left - 362 >= 8 ? "left" : "below";
     }
     slot.dataset.side = side;
-    hc.append(slot);
+    // Under the list, the count goes above the footer, so the links and credit stay at the bottom of the box.
+    if (side === "below") hc.insertBefore(slot, hc.querySelector(".hc-foot")); else hc.append(slot);
   };
   if (atOnce || !open) go(); else restTimer = setTimeout(go, 140);
 }

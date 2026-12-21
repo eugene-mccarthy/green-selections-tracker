@@ -375,3 +375,5 @@ a.hc-row:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px;
 .map.is-zoomed .inset { display: none; }
 .hc-credit { padding: 4px 12px 6px; border-top: 1px solid var(--hc-soft); color: var(--hc-subtle); font-size: 11px; }
 .hc-credit a { color: var(--hc-muted); }
+/* Once a count is open the hint has done its job */
+.hc:has(.ct-slot) .hc-foot .by-pointer, .hc:has(.ct-slot) .hc-foot .by-touch { display: none; }
