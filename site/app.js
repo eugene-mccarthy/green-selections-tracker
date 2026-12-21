@@ -63,6 +63,25 @@ async function load() {
   state.sel = defaultSeat()?.code || null;
   renderHome();
   route();
+  // Which local parties cover each seat (scripts/build_local_parties.py). Not needed to draw the page,
+  // so it loads after, and the open panel or seat page fills it in when it arrives.
+  fetch("data/local-parties.json").then((r) => r.json()).then((lp) => {
+    LOCAL = lp;
+    document.querySelectorAll("[data-local-parties]").forEach((el) => { el.outerHTML = localPartiesRow(el.dataset.localParties); });
+  }).catch(() => {});
+}
+
+// The Green local parties covering a seat, from the party's own local party finder. A party
+// covering only a sliver of the seat (under 5% of its people) is left out.
+let LOCAL = null;
+function localPartiesRow(code) {
+  if (!LOCAL) return `<span data-local-parties="${code}" hidden></span>`;
+  const all = LOCAL[code] || [];
+  const list = all.filter((x) => x[2] >= 0.05);
+  if (!list.length) return "";
+  const one = list.length === 1;
+  const item = ([name, url, share]) => `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}${one ? "" : ` <span class="lp-share">${share >= 0.95 ? "almost all" : `about ${Math.round(share * 100)}%`}</span>`}</li>`;
+  return `<dt>${one ? "Local party" : "Local parties"}</dt><dd><ul class="lp">${list.map(item).join("")}</ul></dd>`;
 }
 
 // ---------- Deadlines (UK time) ----------
@@ -318,6 +337,7 @@ function renderPanel() {
       ${!nd && nextDate(s) ? `<dt>${DATE_LABELS[nextDate(s).key]}</dt><dd class="strong">${fmtLong(nextDate(s).date)}</dd>` : ""}
       <dt>Candidates</dt><dd>${candidateNames(s)}</dd>
       ${camp && s.status !== "Selected" ? `<dt>Campaigning</dt><dd>${camp}</dd>` : ""}
+      ${localPartiesRow(s.code)}
     </dl>
     <div class="actions">
       <a class="btn big" href="#/seat/${slugOf(s.name)}">Open seat page</a>
@@ -772,6 +792,7 @@ function renderSeat(s) {
           <h2>Selection rules</h2>
           ${s.method ? `<p>${esc(s.method)}</p>` : ""}
           <dl>
+            ${localPartiesRow(s.code)}
             ${s.status !== "Selected" ? `<dt>Campaigning</dt><dd><strong>${camp}</strong></dd>` : ""}
             ${s.source ? `<dt>Source</dt><dd>${sourceLink(s.source)}</dd>` : ""}
             ${s.lastChecked ? `<dt>Checked</dt><dd>${fmtLong(s.lastChecked)}</dd>` : ""}

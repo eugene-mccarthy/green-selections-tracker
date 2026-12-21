@@ -404,3 +404,8 @@ a.hc-row:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px;
 
 /* A name in a count that opens that person's elections */
 .ct-name .cand-name { color: inherit; }
+
+/* Local parties covering a seat */
+.lp { margin: 0; padding: 0; list-style: none; }
+.lp li + li { margin-top: 4px; }
+.lp-share { color: var(--muted); font-size: 0.9em; white-space: nowrap; }
