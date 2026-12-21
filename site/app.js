@@ -81,7 +81,8 @@ function localPartiesRow(code) {
   const list = local.filter((x) => x[2] >= 0.05);
   const link = (name, url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name));
   const one = list.length === 1;
-  const item = ([name, url, share]) => `<li>${link(name, url)}${one ? "" : ` <span class="lp-share">${share >= 0.95 ? "almost all" : `about ${Math.round(share * 100)}%`}</span>`}</li>`;
+  const page = (name) => `<a class="lp-page" href="https://eugene-mccarthy.github.io/find-my-local-party/#/party/${name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}" target="_blank" rel="noopener" aria-label="Councillors and contacts for ${esc(name)}">Councillors and contacts</a>`;
+  const item = ([name, url, share]) => `<li>${link(name, url)}${one ? "" : ` <span class="lp-share">${share >= 0.95 ? "almost all" : `about ${Math.round(share * 100)}%`}</span>`} ${page(name)}</li>`;
   const wales = regions.filter(([name]) => /^wales\b/i.test(name)), england = regions.filter((r) => !wales.includes(r));
   const regionRow = (label, rs) => (rs.length ? `<dt>${label}${rs.length > 1 ? "s" : ""}</dt><dd><ul class="lp">${rs.map(([n, u]) => `<li>${link(n, u)}</li>`).join("")}</ul></dd>` : "");
   return (list.length ? `<dt>${one ? "Local party" : "Local parties"}</dt><dd><ul class="lp">${list.map(item).join("")}</ul></dd>` : "")
