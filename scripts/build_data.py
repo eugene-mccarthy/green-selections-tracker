@@ -18,6 +18,9 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dc_records  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "site", "data", "data.json")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -290,6 +293,14 @@ def main():
             "notes": clean(d.get("notes")),
         })
     candidates.sort(key=lambda c: (c["announced"], c["name"]))
+
+    # Past contests from Democracy Club. Keep the last build's records if it can't be reached.
+    previous = {}
+    if os.path.exists(OUT):
+        previous = {c["name"]: c.get("record") for c in json.load(open(OUT, encoding="utf-8")).get("candidates", [])}
+    sources = {clean(d.get("name")): d.get("democracyClubId") for d in read_folder("candidates")}
+    dc_records.add_records(candidates, sources, previous)
+    dc_records.general_election_2024(os.path.join(ROOT, "site", "data", "results-2024.json"))
 
     data = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),

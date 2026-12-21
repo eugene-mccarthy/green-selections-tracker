@@ -251,3 +251,68 @@ table.seats { width: 100%; border-collapse: collapse; font-size: 15px; }
   .rows > li, .changes > li { grid-template-columns: 72px minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- Candidates, records and results ---------- */
+.muted { color: var(--muted); }
+.cand-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cand-name { color: var(--ink); text-decoration: underline; text-decoration-color: #9AA5A0; text-underline-offset: 3px; }
+.cand-name:hover { color: var(--forest); text-decoration-color: currentColor; }
+.cand-name.won { font-weight: 700; }
+.more-cands { margin-top: 2px; min-height: 32px; padding: 2px 10px; border: 1px solid #C9D4CE; border-radius: 6px; background: #fff; color: var(--forest); font: inherit; font-weight: 700; cursor: pointer; }
+
+.vote { display: inline-block; min-width: 62px; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.vote[data-step="1"] { background: #F0F2F1; color: var(--ink); }
+.vote[data-step="2"] { background: #D7EFDF; color: var(--ink); }
+.vote[data-step="3"] { background: #A8DDBB; color: #003A20; }
+.vote[data-step="4"] { background: #4FC184; color: #003A20; }
+.vote[data-step="5"] { background: #00643B; color: #fff; }
+
+.pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; padding: 1px 7px; border: 1px solid #C9D4CE; border-radius: 2px; color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.bar-track { display: inline-block; width: 90px; height: 10px; background: rgba(14, 26, 43, 0.06); border-radius: 2px; vertical-align: middle; }
+.bar-fill { display: block; height: 10px; background: #02A95B; border-radius: 2px; }
+
+.cand-card { position: absolute; z-index: 30; width: min(360px, calc(100vw - 16px)); background: #fff; border: 1px solid #9AA5A0; border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.4; pointer-events: none; }
+.cand-card .card-title { font-size: 16px; font-weight: 800; }
+.cand-card .card-meta { color: var(--muted); margin: 2px 0 6px; }
+.cand-card ul { list-style: none; margin: 0; padding: 0; }
+.cand-card li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; border-top: 1px solid #E4E8E5; }
+.cand-card .pills { text-align: right; }
+.cand-card .card-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.cand-card .card-bar .bar-track { width: 170px; }
+.cand-card .card-foot { margin-top: 8px; }
+
+.record { margin-top: 10px; }
+.record summary { cursor: pointer; font-size: 15px; font-weight: 700; color: var(--forest); min-height: 32px; }
+table.results { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
+table.results th { text-align: left; font-size: 13px; font-weight: 700; color: var(--muted); padding: 10px 12px 10px 0; border-bottom: 1px solid #9AA5A0; }
+table.results td { padding: 10px 12px 10px 0; border-bottom: 1px solid #E4E8E5; vertical-align: middle; }
+table.results .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.results .share { white-space: nowrap; }
+table.results .share strong { margin-left: 8px; font-variant-numeric: tabular-nums; }
+table.results .pills { text-align: right; }
+table.results tr.won td { font-weight: 700; }
+table.results tfoot td { color: var(--muted); font-size: 13px; border-bottom: 0; }
+.party { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 11px; height: 11px; border-radius: 2px; flex: none; }
+
+.results-2024 { margin-top: 56px; max-width: 720px; }
+.results-2024 h2 { margin: 0 0 4px; }
+.cols { display: flex; align-items: flex-end; gap: 4px; height: 200px; margin-top: 18px; border-bottom: 1px solid #9AA5A0; }
+.col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.col-v { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.col-bar { display: block; width: 68%; border-radius: 2px 2px 0 0; }
+.col-labels { display: flex; gap: 4px; margin: 8px 0 20px; }
+.col-labels span { flex: 1; text-align: center; font-size: 13px; color: var(--muted); }
+@media (max-width: 700px) {
+  table.results .share .bar-track { width: 56px; }
+  .col-v { font-size: 12px; }
+  .col-labels span { font-size: 11px; }
+}
+.cand { align-items: flex-start; }
+@media (max-width: 700px) {
+  .record .bar-track { display: none; }
+  .record table.results .share strong { margin-left: 0; }
+  .record table.results .pills .pill { display: block; width: max-content; margin: 2px 0 0 auto; }
+  .record table.results th, .record table.results td { padding-right: 8px; }
+  .cand .avatar { width: 48px; height: 48px; }
+}
