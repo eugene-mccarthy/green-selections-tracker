@@ -152,49 +152,116 @@ function candidateNames(s, { fold = false } = {}) {
 }
 
 // ---------- Past contests (Democracy Club) ----------
-const PARTY_COLOURS = [["reform", "#12B6CF"], ["liberal democrat", "#FAA61A"], ["labour", "#E4003B"], ["conservative", "#0087DC"],
-  ["green", "#02A95B"], ["plaid", "#005B54"], ["scottish national", "#FDF38E"]];
-const partyColour = (p) => (PARTY_COLOURS.find(([k]) => p.toLowerCase().includes(k)) || [, "#5C6678"])[1];
-const partyShort = (p) => p.replace(/ and Unionist Party| Party$|Party of Britain$/g, "").replace("Liberal Democrats", "Lib Dem").replace(/^Labour and Co-operative$/, "Labour Co-op").replace(" - The Party of Wales", "").trim();
+// Drawn as Cadrify draws them (ui/ElectionHistoryCard): a line for each election someone
+// contested, with the date, the ward and council, their party, a medal for where they came and
+// a tick or a cross. Resting on a line opens how that ballot was counted: a bar for each
+// candidate in their party's colour, scaled to the top vote, with the share and a tick for each elected.
+const PARTIES = [
+  [/^labour/i, "LAB", "Labour", "#E4003B"],
+  [/^conservative/i, "CON", "Conservative", "#0087DC"],
+  [/^liberal democrat/i, "LDM", "Lib Dem", "#FAA61A"],
+  [/^green/i, "GRN", "Green", "#02A95B"],
+  [/^reform/i, "RFM", "Reform UK", "#12B6CF"],
+  [/^plaid/i, "PLC", "Plaid Cymru", "#005B54"],
+  [/^scottish national/i, "SNP", "SNP", "#FDF38E"],
+  [/uk independence/i, "UKIP", "UKIP", "#70147A"],
+  [/^workers party/i, "WPB", "Workers Party", "#FE0000"],
+  [/trade unionist and socialist/i, "TUSC", "TUSC", "#D60000"],
+  [/^(independent|)$/i, "IND", "Independent", "#94A3B8"],
+];
+const SLATE = "#5C6678";
+function party(name) {
+  const p = String(name || "").trim();
+  const hit = PARTIES.find(([re]) => re.test(p));
+  if (hit) return { code: hit[1], short: hit[2], colour: hit[3], name: p || "Independent" };
+  const short = p.replace(/\s*\([^)]*\)\s*$/, "").replace(/^The /, "").replace(/\s+Party$/i, "").trim() || p;
+  const words = short.split(/\s+/).filter((w) => !/^(the|of|and|for|party)$/i.test(w));
+  const code = (words.length > 1 ? words.map((w) => w[0]).join("").slice(0, 4) : (words[0] || "").slice(0, 3)).toUpperCase();
+  return { code: code || "OTH", short, colour: SLATE, name: p };
+}
+// Ink or white on a fill, whichever reads (Cadrify lib/colours textOn).
+function textOn(hex) {
+  const h = hex.replace("#", "");
+  const ch = (i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4) > 0.4 ? "#0E1A2B" : "#FFFFFF";
+}
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 const fmtNum = (n) => n.toLocaleString("en-GB");
-const shareBar = (v, cls = "") => `<span class="bar-track${cls}"><span class="bar-fill" style="width:${Math.min(v, 100)}%"></span></span>`;
-const pill = (t) => `<span class="pill">${esc(t)}</span>`;
-function contestPills(x) {
-  if (x.date > today) return pill("Standing");
-  if (x.votes == null) return "";
-  return (x.elected ? pill("Elected") : x.place ? pill(ordinal(x.place)) : "") + (x.seats > 1 ? " " + pill(`${x.seats} seats`) : "");
-}
-function recordSummary(r) {
-  const past = r.contests.filter((x) => x.date <= today);
-  const won = past.filter((x) => x.elected).length;
-  if (!past.length) return "No past contests on record";
-  return `Stood ${past.length === 1 ? "once" : past.length === 2 ? "twice" : past.length + " times"} · Elected ${won === 0 ? "never" : won === 1 ? "once" : won === 2 ? "twice" : won + " times"}`;
-}
+const dmy = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+const BALLOT = "https://candidates.democracyclub.org.uk/elections/";
+const icon = (d, size = 11, stroke = 2.5) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const TICK = "M20 6 9 17l-5-5", CROSS = "M18 6 6 18M6 6l12 12";
+const EXTERNAL = `<svg class="ext" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`;
+// Where they came: gold, silver, bronze, and an outline below third. The words beside it say the same.
+const medal = (place) => `<svg class="medal" data-rank="${place <= 3 ? place : "other"}" viewBox="0 0 16 18" width="12" height="14" aria-hidden="true"><path class="ribbon" d="M4.2 1 7 7.2M11.8 1 9 7.2"/><circle class="disc" cx="8" cy="11.4" r="4.6"/></svg>`;
+
 const candByName = (name) => DATA.candidates.find((x) => x.name === name);
-function recordCard(name) {
-  const c = candByName(name);
-  const r = c && c.record;
-  if (!r) return `<div class="card-title">${esc(name)}</div><div class="card-meta">No Democracy Club record found</div>`;
-  const rows = r.contests.slice(0, 6).map((x) => `<li>
-      <span><strong>${esc(x.election)}</strong><br><span class="muted">${esc(x.area)} · ${fmtShort(x.date)}</span></span>
-      <span class="pills">${contestPills(x)}</span>
-      ${x.votes != null ? `<span class="card-bar">${shareBar(x.share || 0)}<strong>${x.share != null ? x.share + "%" : ""}</strong><span class="muted">${fmtNum(x.votes)} votes</span></span>` : ""}
-    </li>`).join("");
-  const extra = r.contests.length > 6 ? `<div class="muted">And ${r.contests.length - 6} more on the seat page</div>` : "";
-  return `<div class="card-title">${esc(name)}</div><div class="card-meta">${recordSummary(r)}</div><ul>${rows}</ul>${extra}<div class="muted card-foot">From Democracy Club</div>`;
+const pastContests = (r) => (r ? r.contests.filter((x) => x.date <= today) : []);
+
+function contestRow(c, i) {
+  const p = party(c.party);
+  const where = [c.ward, c.council].filter(Boolean).join(", ");
+  const placeTitle = c.place ? [`Came ${ordinal(c.place)}${c.of ? ` of ${c.of}` : ""}`, ...(c.result ? (() => {
+    const me = c.result.candidates.find((x) => x[4]);
+    return me ? [`${fmtNum(me[2])} votes`, `${(100 * me[2] / c.result.ballots).toFixed(1)}%`] : [];
+  })() : [])].join(", ") : c.date > today ? "Not yet held" : "No count on file";
+  const result = c.elected == null ? `<span></span>`
+    : `<span class="hc-result"${c.elected ? " data-won" : ""} role="img" aria-label="${c.elected ? "Elected" : "Not elected"}" title="${c.elected ? "Elected" : "Not elected"}">${icon(c.elected ? TICK : CROSS)}</span>`;
+  const cells = `<span class="hc-date">${dmy(c.date)}</span>
+    <span class="hc-where" title="${esc(where)}"><b>${esc(c.ward || c.council)}</b>${c.ward && c.council ? `<small>${esc(c.council)}</small>` : ""}</span>
+    <span class="hc-party" title="${esc(p.name)}"><i style="background:${p.colour}"></i><span>${esc(p.short)}</span></span>
+    <span class="hc-place" title="${esc(placeTitle)}">${c.place ? `${medal(c.place)}<span>${ordinal(c.place)}</span>` : `<span class="hc-none">·</span>`}</span>
+    ${result}`;
+  return c.result
+    ? `<a class="hc-row" href="${BALLOT}${encodeURIComponent(c.ballot)}/" target="_blank" rel="noopener" data-i="${i}">${cells}</a>`
+    : `<span class="hc-row">${cells}</span>`;
 }
-function recordTable(r) {
-  if (!r || !r.contests.length) return "";
-  const rows = r.contests.map((x) => `<tr${x.elected ? ` class="won"` : ""}>
-      <td><strong>${esc(x.election)}</strong><br><span class="muted">${esc(x.area)} · ${fmtShort(x.date)}</span></td>
-      <td class="num">${x.votes != null ? fmtNum(x.votes) : ""}</td>
-      <td class="share">${x.share != null ? shareBar(x.share) + `<strong>${x.share}%</strong>` : ""}</td>
-      <td class="pills">${contestPills(x)}</td></tr>`).join("");
-  return `<details class="record"${r.contests.length <= 4 ? " open" : ""}><summary>${recordSummary(r)}</summary>
-    <table class="results"><thead><tr><th scope="col">Election</th><th scope="col" class="num">Votes</th><th scope="col">Share</th><th scope="col"><span class="visually-hidden">Result</span></th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small"><a href="${esc(r.url)}" target="_blank" rel="noopener">Democracy Club record</a></p></details>`;
+
+// One person's elections, newest first. `inline` is the seat page's copy, where a count opens under the list.
+function historyCard(name, { inline = false } = {}) {
+  const c = candByName(name), r = c && c.record;
+  if (!r) return `<div class="hc"><div class="hc-head"><b>${esc(name)}</b><span>No Democracy Club record found</span></div></div>`;
+  const past = pastContests(r), won = past.filter((x) => x.elected).length;
+  const hint = inline ? ["Click an election to see the count", "Tap an election to see the count"]
+    : ["Rest on an election to see the count", "Tap an election to see the count"];
+  return `<div class="hc"${inline ? " data-inline" : ""} data-cand="${esc(name)}">
+    <div class="hc-head"><b>${esc(name)}</b><span>${past.length ? `${plural(past.length, "election")} contested, ${won} won` : "No past elections"}</span></div>
+    <div class="hc-rows">${r.contests.map(contestRow).join("")}</div>
+    <div class="hc-foot"><span>${r.contests.some((x) => x.result) ? `<span class="by-pointer">${hint[0]}</span><span class="by-touch">${hint[1]}</span>` : ""}</span>
+      <a href="${esc(r.url)}" target="_blank" rel="noopener">Democracy Club record${EXTERNAL}</a></div>
+  </div>`;
 }
+
+// How one ballot was counted: a line a candidate, in the order they came.
+// candidates are [name, party, votes, elected, self]. Shares are of ballots cast.
+function countPanel({ title, sub, seats = 1, ballots, estimated = false, candidates, ballot, extra = "" }) {
+  const top = Math.max(0, ...candidates.map((x) => x[2]));
+  const lines = candidates.map(([name, partyName, votes, elected, self]) => {
+    const p = party(partyName);
+    const width = top ? (100 * votes / top) : 0;
+    const inside = width >= 40;
+    const v = fmtNum(votes);
+    return `<span class="ct-line"${self ? " data-self" : ""}>
+      <span class="ct-name" title="${esc(name)}">${esc(name)}</span>
+      <span class="ct-code" style="background:${p.colour};color:${textOn(p.colour)}" title="${esc(p.name)}">${esc(p.code)}</span>
+      <span class="ct-track"><span class="ct-fill" style="width:${width.toFixed(1)}%;background:${p.colour}">${inside ? `<span class="ct-in" style="color:${textOn(p.colour)}">${v}</span>` : ""}</span>${inside ? "" : `<span class="ct-out">${v}</span>`}</span>
+      <span class="ct-share">${ballots ? (100 * votes / ballots).toFixed(1) + "%" : ""}</span>
+      <span class="ct-won"${elected ? ` role="img" aria-label="Elected" title="Elected"` : ""}>${elected ? icon(TICK, 12) : ""}</span>
+    </span>`;
+  }).join("");
+  const foot = [ballots ? `${fmtNum(ballots)} ballots cast${estimated ? ", estimated" : ""}` : "", extra].filter(Boolean).join(" · ");
+  return `<div class="ct">
+    <div class="ct-head"><b>${esc(title)}</b><span>${esc(sub)}${seats > 1 ? ` · ${seats} seats` : ""}</span></div>
+    <div class="ct-lines">${lines}</div>
+    <div class="ct-foot"${seats > 1 ? ` title="Each voter had up to ${seats} votes, so shares add to more than 100%."` : ""}>${foot || "Share is of ballots cast"}</div>
+    ${ballot ? `<a class="ct-link" href="${BALLOT}${encodeURIComponent(ballot)}/" target="_blank" rel="noopener">Open on Democracy Club${EXTERNAL}</a>` : ""}
+  </div>`;
+}
+function contestCount(c) {
+  const r = c.result;
+  return countPanel({ title: c.ward || c.council, sub: dmy(c.date), seats: r.seats, ballots: r.ballots, estimated: r.seats > 1, candidates: r.candidates, ballot: c.ballot });
+}
+
 // Green vote in 2024, on a tint that darkens in steps. The number is always written.
 function voteChip(s) {
   if (s.green2024 == null) return `<span class="none">None</span>`;
@@ -508,7 +575,7 @@ function candidateItem(x) {
     <strong>${esc(x.name)}</strong> <span class="small">${esc(x.status)}${x.announced ? `, announced ${fmtLong(x.announced)}` : ""}</span>
     ${links ? `<div class="cand-links">${links}</div>` : ""}
     ${x.notes ? `<div class="small">${esc(x.notes)}</div>` : ""}
-    ${recordTable(x.record)}
+    ${x.record && x.record.contests.length ? historyCard(x.name, { inline: true }) : ""}
   </div></li>`;
 }
 function socialLabel(u) {
@@ -601,27 +668,14 @@ let RESULTS;
 async function renderResults2024(s) {
   try { RESULTS ||= await fetch("data/results-2024.json").then((r) => r.json()); } catch { return; }
   const el = $("#results-2024");
-  const rows = el && RESULTS[s.code];
-  if (!rows || !rows.length) return;
-  // Parties below 2% go into Others so the chart stays readable.
-  const total = rows.reduce((a, r) => a + r[2], 0);
-  const pct = (v) => Math.round(1000 * v / total) / 10;
-  const big = rows.filter((r) => pct(r[2]) >= 2), small = rows.filter((r) => pct(r[2]) < 2);
-  const cols = big.map((r) => ({ label: partyShort(r[0]), colour: partyColour(r[0]), v: pct(r[2]) }));
-  if (small.length) cols.push({ label: "Others", colour: "#5C6678", v: pct(small.reduce((a, r) => a + r[2], 0)) });
-  const max = Math.max(...cols.map((c) => c.v));
-  const winner = rows.find((r) => r[3]) || rows[0];
-  const green = rows.findIndex((r) => /green/i.test(r[0]));
-  const line = `${fmtNum(total)} valid votes. ${partyShort(winner[0])} won the seat.${green >= 0 ? ` Greens came ${ordinal(green + 1)}.` : ""}`;
-  el.innerHTML = `<h2>General election, July 2024</h2><p class="muted">${line}</p>
-    <div class="cols" role="img" aria-label="Vote share: ${cols.map((c) => `${c.label} ${c.v}%`).join(", ")}">
-      ${cols.map((c) => `<div class="col"><span class="col-v">${c.v.toFixed(1)}%</span><span class="col-bar" style="height:${Math.max(2, 170 * c.v / max)}px;background:${c.colour}"></span></div>`).join("")}
-    </div>
-    <div class="col-labels" aria-hidden="true">${cols.map((c) => `<span>${esc(c.label)}</span>`).join("")}</div>
-    <table class="results"><thead><tr><th scope="col">Party</th><th scope="col">Candidate</th><th scope="col" class="num">Votes</th><th scope="col" class="num">Share</th></tr></thead>
-    <tbody>${rows.map((r) => `<tr${r[3] ? ` class="won"` : ""}><td><span class="party"><span class="dot" style="background:${partyColour(r[0])}"></span>${esc(partyShort(r[0]))}</span></td><td>${esc(r[1])}${r[3] ? " " + pill("Elected") : ""}</td><td class="num">${fmtNum(r[2])}</td><td class="num">${pct(r[2]).toFixed(1)}%</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td colspan="2">Majority</td><td class="num">${fmtNum(rows[0][2] - (rows[1]?.[2] || 0))}</td><td></td></tr></tfoot></table>
-    <p class="small muted">Results from <a href="https://candidates.democracyclub.org.uk/elections/parl.2024-07-04/" target="_blank" rel="noopener">Democracy Club</a>. Shares are of valid votes.</p>`;
+  const seat = el && RESULTS[s.code];
+  if (!seat || !seat.candidates.length) return;
+  const c = seat.candidates, total = c.reduce((a, x) => a + x[2], 0);
+  const winner = c.find((x) => x[3]) || c[0];
+  const green = c.findIndex((x) => /^green/i.test(x[1]));
+  el.innerHTML = `<h2>General election, July 2024</h2>
+    <p class="muted">${esc(party(winner[1]).short)} won the seat.${green >= 0 ? ` Greens came ${ordinal(green + 1)} with ${(100 * c[green][2] / total).toFixed(1)}%.` : ""}</p>
+    ${countPanel({ title: s.name, sub: dmy("2024-07-04"), ballots: total, candidates: c.map((x) => [x[0], x[1], x[2], x[3], 0]), ballot: seat.ballot, extra: `Majority ${fmtNum(c[0][2] - (c[1]?.[2] || 0))}` })}`;
   el.hidden = false;
 }
 
@@ -782,24 +836,69 @@ function route() {
 addEventListener("hashchange", route);
 setInterval(() => { if (DATA && !$("#view-home").hidden) renderDeadlines(); }, 6e4); // keep countdowns current
 
-// Hover or focus a candidate's name to see their past contests.
+// Hover or focus a candidate's name to see their elections. The pointer can move into the card,
+// and resting on an election opens its count beside the card (or under it where there's no room).
 const card = $("#cand-card");
+let hideTimer, restTimer;
 function showCard(a) {
-  card.innerHTML = recordCard(a.dataset.cand);
+  clearTimeout(hideTimer);
+  if (!card.hidden && card.dataset.for === a.dataset.cand && card.dataset.at === a.getBoundingClientRect().top + "") return;
+  card.innerHTML = historyCard(a.dataset.cand);
+  card.dataset.for = a.dataset.cand;
+  card.dataset.at = a.getBoundingClientRect().top + "";
   card.hidden = false;
   const r = a.getBoundingClientRect();
   const left = Math.max(8, Math.min(r.left, innerWidth - card.offsetWidth - 8));
-  const below = r.bottom + 8 + card.offsetHeight <= innerHeight;
+  const below = r.bottom + 6 + card.offsetHeight <= innerHeight;
   card.style.left = left + scrollX + "px";
-  card.style.top = (below ? r.bottom + 8 : r.top - card.offsetHeight - 8) + scrollY + "px";
+  card.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - card.offsetHeight - 6)) + scrollY + "px";
 }
-const hideCard = () => { card.hidden = true; };
+const hideCard = () => { clearTimeout(hideTimer); clearTimeout(restTimer); card.hidden = true; card.dataset.for = ""; };
+const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideCard, 220); };
+
+// Open the count for line i of a card. A pointer on its way from a line to the count crosses
+// other lines, so once one count is open another only replaces it after the pointer rests.
+function openCount(hc, i, atOnce) {
+  clearTimeout(restTimer);
+  const open = hc.querySelector(".hc-row[data-active]");
+  if (open && open.dataset.i === String(i)) return;
+  const go = () => {
+    const c = candByName(hc.dataset.cand).record.contests[i];
+    hc.querySelectorAll(".hc-row[data-active]").forEach((x) => x.removeAttribute("data-active"));
+    hc.querySelector(`.hc-row[data-i="${i}"]`).setAttribute("data-active", "");
+    hc.querySelector(".ct-slot")?.remove();
+    const slot = document.createElement("div");
+    slot.className = "ct-slot";
+    slot.innerHTML = contestCount(c);
+    let side = "below";
+    if (!hc.hasAttribute("data-inline") && innerWidth >= 720) {
+      const r = hc.getBoundingClientRect();
+      side = r.right + 362 <= innerWidth - 8 ? "right" : r.left - 362 >= 8 ? "left" : "below";
+    }
+    slot.dataset.side = side;
+    hc.append(slot);
+  };
+  if (atOnce || !open) go(); else restTimer = setTimeout(go, 140);
+}
 document.addEventListener("pointerover", (e) => {
+  if (e.pointerType === "touch") return;
   const a = e.target.closest(".cand-name");
-  if (a && e.pointerType !== "touch") showCard(a);
+  if (a) return showCard(a);
+  if (e.target.closest("#cand-card")) { clearTimeout(hideTimer); const row = e.target.closest(".hc-row[data-i]"); if (row) openCount(row.closest(".hc"), +row.dataset.i); }
 });
-document.addEventListener("pointerout", (e) => { if (e.target.closest(".cand-name")) hideCard(); });
-document.addEventListener("focusin", (e) => { const a = e.target.closest(".cand-name"); a ? showCard(a) : hideCard(); });
+document.addEventListener("pointerout", (e) => {
+  if (e.target.closest(".cand-name, #cand-card") && !e.relatedTarget?.closest?.("#cand-card")) hideSoon();
+  if (e.target.closest(".hc-row")) clearTimeout(restTimer);
+});
+// A click (or tap) on a line opens its count first. The next click follows the link to Democracy Club.
+document.addEventListener("click", (e) => {
+  const row = e.target.closest(".hc-row[data-i]");
+  if (row && !row.hasAttribute("data-active")) { e.preventDefault(); openCount(row.closest(".hc"), +row.dataset.i, true); }
+});
+document.addEventListener("focusin", (e) => {
+  const a = e.target.closest(".cand-name");
+  if (a) showCard(a); else if (!e.target.closest("#cand-card")) hideCard();
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
 addEventListener("hashchange", hideCard);
 

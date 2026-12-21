@@ -46,16 +46,21 @@ def party_key(p):
 
 
 def ballot_summary(ballot_rows):
-    """Total valid votes, each candidate's place, and how many were elected."""
-    # In wards electing several councillors, count each party once (its top candidate) for the total.
+    """How a ballot was counted: every candidate in the order they came, the seats, and the ballots cast.
+
+    Democracy Club doesn't give ballots cast. In a one-seat ballot it is the sum of the votes. Where
+    several councillors are elected each voter has several votes, so ballots cast is estimated by
+    counting each party once (its top candidate), and shares then add to more than 100%."""
     best = defaultdict(int)
     for r in ballot_rows:
         best[party_key(r["party_name"])] = max(best[party_key(r["party_name"])], int(r["votes_cast"] or 0))
     ranked = sorted(ballot_rows, key=lambda r: -int(r["votes_cast"] or 0))
+    seats = sum(1 for r in ballot_rows if r["elected"] == "t") or 1
     return {
-        "total": sum(best.values()),
-        "seats": sum(1 for r in ballot_rows if r["elected"] == "t") or 1,
-        "places": {r["person_id"]: i + 1 for i, r in enumerate(ranked)},
+        "ballots": sum(best.values()) if seats > 1 else sum(int(r["votes_cast"] or 0) for r in ballot_rows),
+        "seats": seats,
+        "cands": [[r["person_id"], r["person_name"], r["party_name"], int(r["votes_cast"] or 0), r["elected"] == "t"]
+                  for r in ranked],
     }
 
 
@@ -113,7 +118,7 @@ def add_records(candidates, sources, previous):
 
     # Download full results for any ballot these candidates stood in that isn't cached yet.
     missing = {r["election_id"] for pid in wanted.values() for r in by_person.get(pid, [])
-               if r["votes_cast"] and r["ballot_paper_id"] not in ballots}
+               if r["votes_cast"] and "cands" not in ballots.get(r["ballot_paper_id"], {})}
     for election_id in sorted(missing):
         try:
             grouped = defaultdict(list)
@@ -134,20 +139,29 @@ def add_records(candidates, sources, previous):
             if r["cancelled_poll"] == "t":
                 continue
             b = ballots.get(r["ballot_paper_id"], {})
-            votes = int(r["votes_cast"]) if r["votes_cast"] else None
-            share = round(100 * votes / b["total"], 1) if votes is not None and b.get("total") else None
+            cands = b.get("cands", [])
+            place = next((i + 1 for i, x in enumerate(cands) if x[0] == pid), None)
             contests.append({
                 "date": r["election_date"],
-                "election": election_name(r["election_id"], cache),
-                "area": r["post_label"],
-                "votes": votes,
-                "share": share if b.get("seats", 1) == 1 else None,
-                "place": b.get("places", {}).get(pid),
-                "seats": b.get("seats", 1),
-                "elected": r["elected"] == "t",
+                "ballot": r["ballot_paper_id"],
+                "council": election_name(r["election_id"], cache),
+                "ward": r["post_label"],
+                "party": r["party_name"],
+                "elected": (r["elected"] == "t") if cands else None,
+                "place": place,
+                "of": len(cands) or None,
+                "result": {
+                    "seats": b["seats"],
+                    "ballots": b["ballots"],
+                    # name, party, votes, elected, and 1 for the person the record is about
+                    "candidates": [[x[1], x[2], x[3], x[4], int(x[0] == pid)] for x in cands],
+                } if cands else None,
             })
         c["record"] = {"url": PERSON + pid, "contests": contests}
 
+    # Keep only the ballots someone on the tracker stood in.
+    used = {r["ballot_paper_id"] for pid in wanted.values() for r in by_person.get(pid, [])}
+    cache["ballots"] = {k: v for k, v in ballots.items() if k in used}
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w", encoding="utf-8") as f:
         json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
@@ -157,17 +171,18 @@ def general_election_2024(out_path):
     """Every candidate's votes at the 2024 general election, by constituency GSS code.
     A finished result never changes, so the file is downloaded once and then kept."""
     if os.path.exists(out_path):
-        return
+        return  # delete the file to download it again
     try:
         data = rows("election_id=parl.2024-07-04&extra_fields=gss")
     except Exception as e:
         print(f"WARNING: couldn't fetch 2024 results ({e})", file=sys.stderr)
         return
-    seats = defaultdict(list)
+    seats = {}
     for r in data:
         if r.get("gss") and r["votes_cast"]:
-            seats[r["gss"]].append([r["party_name"], r["person_name"], int(r["votes_cast"]), r["elected"] == "t"])
+            seat = seats.setdefault(r["gss"], {"ballot": r["ballot_paper_id"], "candidates": []})
+            seat["candidates"].append([r["person_name"], r["party_name"], int(r["votes_cast"]), r["elected"] == "t"])
     for v in seats.values():
-        v.sort(key=lambda c: -c[2])
+        v["candidates"].sort(key=lambda c: -c[2])
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(seats, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
