@@ -51,7 +51,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn[disabled] { opacity: 0.6; cursor: default; }
 .btn.big { min-height: 48px; padding: 0 22px; }
 
-/* Header, with the party's wave along its bottom edge */
+/* Header */
 .site-header { position: relative; z-index: 3; background: var(--forest); color: #fff; }
 .site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding-block: 14px; }
 .brand { margin-right: auto; color: #fff; text-decoration: none; font-size: 26px; font-weight: 700; letter-spacing: -0.2px; }
@@ -62,9 +62,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .find-msg:empty { display: none; }
 .header-links { display: flex; align-items: center; gap: 20px; }
 .header-links a:not(.btn) { color: #fff; font-weight: 700; padding: 10px 0; }
-.wave { position: absolute; left: 0; right: 0; top: calc(100% - 1px); width: 100%; height: clamp(14px, 2.2vw, 32px); fill: var(--forest); pointer-events: none; }
-/* A seat page has its own wave under its banner, and its own "Suggest an edit" button. */
-[data-view=seat] .site-header .wave { display: none; }
+/* A seat page has its own "Suggest an edit" button. */
 [data-view=seat] .header-links .btn, [data-view=suggest] .header-links .btn { display: none; }
 
 /* Fair Green band under the header */

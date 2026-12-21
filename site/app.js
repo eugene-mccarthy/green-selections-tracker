@@ -289,9 +289,6 @@ function voteChip(s) {
 
 // ---------- Home ----------
 function renderHome() {
-  const started = DATA.seats.filter(hasNews).length;
-  $("#headline").textContent = `${started} of ${DATA.seats.length} constituencies have started choosing a Green candidate`;
-  $("#updated").textContent = `Updated ${new Date(DATA.updated).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`;
   $("#total-seats").textContent = DATA.seats.length;
   renderMap(); renderKey(); renderPanel(); renderDeadlines(); renderTable(); renderChanges();
 }
@@ -760,7 +757,6 @@ function renderSeat(s) {
           </div>
         </div>
       </div>
-      <svg class="wave" viewBox="0 0 1440 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H1440V4C1200,4 1000,10 760,16S300,24 0,22Z"/></svg>
     </section>
     <main class="wrap seat-body">
       ${openClose ? `<p class="urgent">Nominations close on ${fmtDay(s.dates.nomClose)}${s.nomCloseTime ? " at " + fmtTime(s.nomCloseTime) : ""}.</p>` : ""}
@@ -1080,6 +1076,6 @@ document.addEventListener("pointermove", (e) => {
 });
 
 load().catch((err) => {
-  $("#updated").textContent = "Couldn't load the data. Try refreshing.";
+  $("#view-home .home").insertAdjacentHTML("afterbegin", `<p class="urgent" role="alert">Couldn't load the data. Try refreshing.</p>`);
   console.error(err);
 });
