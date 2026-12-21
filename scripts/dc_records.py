@@ -181,8 +181,103 @@ def general_election_2024(out_path):
     for r in data:
         if r.get("gss") and r["votes_cast"]:
             seat = seats.setdefault(r["gss"], {"ballot": r["ballot_paper_id"], "candidates": []})
-            seat["candidates"].append([r["person_name"], r["party_name"], int(r["votes_cast"]), r["elected"] == "t"])
+            seat["candidates"].append([r["person_name"], r["party_name"], int(r["votes_cast"]), r["elected"] == "t", r["person_id"]])
     for v in seats.values():
         v["candidates"].sort(key=lambda c: -c[2])
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(seats, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def names_by_day(election_ids, cache):
+    """Fill in election names a polling day at a time: one request lists every council with an
+    election that day, where asking about each election would take thousands."""
+    names = cache.setdefault("elections", {})
+    wanted = {e for e in election_ids if e not in names and not e.startswith("parl.")}
+    for day in sorted({e.rsplit(".", 1)[-1] for e in wanted}):
+        url = f"{ELECTIONS}?poll_open_date={day}&identifier_type=organisation&limit=200"
+        while url:
+            try:
+                page = json.loads(fetch(url))
+            except Exception as e:
+                print(f"WARNING: couldn't list elections on {day} ({e})", file=sys.stderr)
+                break
+            for d in page["results"]:
+                org = (d.get("organisation") or {}).get("official_name") or ""
+                org = re.sub(r"^The ", "", org)
+                kind = d["election_id"].split(".")[0]
+                names[d["election_id"]] = org if kind == "local" and org else d.get("election_title") or d["election_id"]
+            url = page.get("next")
+            if url:
+                url = url.replace("http://", "https://")
+
+
+# Elections not run by a council, named by their kind. The post (region, force area) says where.
+KINDS = {"senedd": "Senedd", "naw": "National Assembly for Wales", "europarl": "European Parliament",
+         "mayor": "Mayor", "pcc": "Police and crime commissioner", "gla": "London Assembly",
+         "sp": "Scottish Parliament", "nia": "Northern Ireland Assembly"}
+
+
+def seat_histories(out_dir):
+    """For every seat, the past contests of everyone who stood there at the 2024 general election,
+    so any name in a seat's 2024 result can open the same history card as a tracker candidate.
+
+    Writes out_dir/{gss}.json: {"people": {person_id: [[date, ballot, council, ward, party], ...]},
+    "ballots": {ballot: {"seats": n, "ballots": n, "candidates": [[name, party, votes, elected, person_id]]}}}.
+    A ballot is listed once even when several people in the seat stood in it. Files are only
+    rewritten when they change. If Democracy Club can't be reached, the files stay as they are."""
+    cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
+    try:
+        everything = rows("extra_fields=gss")
+    except Exception as e:
+        print(f"WARNING: Democracy Club unreachable ({e}), keeping seat histories", file=sys.stderr)
+        return
+    by_person, by_ballot = defaultdict(list), defaultdict(list)
+    for r in everything:
+        if r["cancelled_poll"] == "t":
+            continue
+        by_person[r["person_id"]].append(r)
+        by_ballot[r["ballot_paper_id"]].append(r)
+    seats = defaultdict(set)
+    for r in everything:
+        if r["election_id"] == "parl.2024-07-04" and r["gss"][:1] in ("E", "W"):
+            seats[r["gss"]].add(r["person_id"])
+    names_by_day({r["election_id"] for pids in seats.values() for pid in pids for r in by_person[pid]}, cache)
+    names = cache["elections"]
+
+    def council(election_id):
+        if election_id in names:
+            return names[election_id]
+        if election_id.startswith("parl."):
+            return "General election" if election_id.count(".") == 1 else "By-election"
+        return KINDS.get(election_id.split(".")[0], election_id)
+
+    counted = {}
+    def count(b):
+        if b not in counted:
+            rs = by_ballot[b]
+            counted[b] = ballot_summary(rs) if any(r["votes_cast"] for r in rs) else None
+        return counted[b]
+
+    os.makedirs(out_dir, exist_ok=True)
+    written = 0
+    for gss, pids in seats.items():
+        people, ballots = {}, {}
+        for pid in sorted(pids):
+            contests = []
+            for r in sorted(by_person[pid], key=lambda r: r["election_date"], reverse=True):
+                b = r["ballot_paper_id"]
+                contests.append([r["election_date"], b, council(r["election_id"]), r["post_label"], r["party_name"]])
+                s = count(b)
+                if s and b not in ballots:
+                    ballots[b] = {"seats": s["seats"], "ballots": s["ballots"],
+                                  "candidates": [[x[1], x[2], x[3], x[4], x[0]] for x in s["cands"]]}
+            people[pid] = contests
+        text = json.dumps({"people": people, "ballots": ballots}, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        path = os.path.join(out_dir, gss + ".json")
+        if not os.path.exists(path) or open(path, encoding="utf-8").read() != text:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            written += 1
+    with open(CACHE, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    print(f"Seat histories: {len(seats)} seats, {written} files updated")

@@ -301,6 +301,7 @@ def main():
     sources = {clean(d.get("name")): d.get("democracyClubId") for d in read_folder("candidates")}
     dc_records.add_records(candidates, sources, previous)
     dc_records.general_election_2024(os.path.join(ROOT, "site", "data", "results-2024.json"))
+    dc_records.seat_histories(os.path.join(ROOT, "site", "data", "history"))
 
     data = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),

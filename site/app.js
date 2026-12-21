@@ -196,6 +196,22 @@ const EXTERNAL = `<svg class="ext" viewBox="0 0 24 24" width="11" height="11" fi
 const medal = (place) => `<svg class="medal" data-rank="${place <= 3 ? place : "other"}" viewBox="0 0 16 18" width="12" height="14" aria-hidden="true"><path class="ribbon" d="M4.2 1 7 7.2M11.8 1 9 7.2"/><circle class="disc" cx="8" cy="11.4" r="4.6"/></svg>`;
 
 const candByName = (name) => DATA.candidates.find((x) => x.name === name);
+// Anyone whose elections a card can show: a tracked candidate by name, or someone who stood in a
+// seat's 2024 general election by "dc:" and their Democracy Club id (see renderResults2024).
+const OTHERS = new Map();
+const person = (key) => OTHERS.get(key) || candByName(key);
+
+// A record in the tracker's shape from a seat's history file (scripts/dc_records.py seat_histories).
+function dcRecord(pid, hist) {
+  const contests = (hist.people[pid] || []).map(([date, ballot, council, ward, partyName]) => {
+    const c = { date, ballot, council, ward, party: partyName, elected: null };
+    const b = hist.ballots[ballot], i = b ? b.candidates.findIndex((x) => x[4] === pid) : -1;
+    if (i < 0) return c;
+    return { ...c, elected: b.candidates[i][3], place: i + 1, of: b.candidates.length,
+      result: { seats: b.seats, ballots: b.ballots, candidates: b.candidates.map((x) => [x[0], x[1], x[2], x[3], x[4] === pid ? 1 : 0]) } };
+  });
+  return { url: `https://candidates.democracyclub.org.uk/person/${pid}`, contests };
+}
 const pastContests = (r) => (r ? r.contests.filter((x) => x.date <= today) : []);
 
 function contestRow(c, i) {
@@ -218,13 +234,13 @@ function contestRow(c, i) {
 }
 
 // One person's elections, newest first. `inline` is the seat page's copy, where a count opens under the list.
-function historyCard(name, { inline = false } = {}) {
-  const c = candByName(name), r = c && c.record;
+function historyCard(key, { inline = false } = {}) {
+  const c = person(key), r = c && c.record, name = c ? c.name : key;
   if (!r) return `<div class="hc"><div class="hc-head"><b>${esc(name)}</b><span>No Democracy Club record found</span></div></div>`;
   const past = pastContests(r), won = past.filter((x) => x.elected).length;
   const hint = inline ? ["Click an election to see the count", "Tap an election to see the count"]
     : ["Rest on an election to see the count", "Tap an election to see the count"];
-  return `<div class="hc"${inline ? " data-inline" : ""} data-cand="${esc(name)}">
+  return `<div class="hc"${inline ? " data-inline" : ""} data-cand="${esc(key)}">
     <div class="hc-head"><b>${esc(name)}</b><span>${past.length ? `${plural(past.length, "election")} contested, ${won} won` : "No past elections"}</span></div>
     <div class="hc-rows">${r.contests.map(contestRow).join("")}</div>
     <div class="hc-foot"><span>${r.contests.some((x) => x.result) ? `<span class="by-pointer">${hint[0]}</span><span class="by-touch">${hint[1]}</span>` : ""}</span>
@@ -234,16 +250,17 @@ function historyCard(name, { inline = false } = {}) {
 }
 
 // How one ballot was counted: a line a candidate, in the order they came.
-// candidates are [name, party, votes, elected, self]. Shares are of ballots cast.
+// candidates are [name, party, votes, elected, self, key]. Shares are of ballots cast. With a key,
+// the name opens that person's elections on hover, as names do elsewhere.
 function countPanel({ title, sub, seats = 1, ballots, estimated = false, candidates, ballot, extra = "" }) {
   const top = Math.max(0, ...candidates.map((x) => x[2]));
-  const lines = candidates.map(([name, partyName, votes, elected, self]) => {
+  const lines = candidates.map(([name, partyName, votes, elected, self, key]) => {
     const p = party(partyName);
     const width = top ? (100 * votes / top) : 0;
     const inside = width >= 40;
     const v = fmtNum(votes);
     return `<span class="ct-line"${self ? " data-self" : ""}>
-      <span class="ct-name" title="${esc(name)}">${esc(name)}</span>
+      <span class="ct-name" title="${esc(name)}">${key ? `<a class="cand-name" href="${esc(person(key).record.url)}" target="_blank" rel="noopener" data-cand="${esc(key)}">${esc(name)}</a>` : esc(name)}</span>
       <span class="ct-code" style="background:${p.colour};color:${textOn(p.colour)}" title="${esc(p.name)}">${esc(p.code)}</span>
       <span class="ct-track"><span class="ct-fill" style="width:${width.toFixed(1)}%;background:${p.colour}">${inside ? `<span class="ct-in" style="color:${textOn(p.colour)}">${v}</span>` : ""}</span>${inside ? "" : `<span class="ct-out">${v}</span>`}</span>
       <span class="ct-share">${ballots ? (100 * votes / ballots).toFixed(1) + "%" : ""}</span>
@@ -783,16 +800,23 @@ function renderSeat(s) {
 // The 2024 general election in this seat, from Democracy Club. Loaded only when a seat page opens.
 let RESULTS;
 async function renderResults2024(s) {
-  try { RESULTS ||= await fetch("data/results-2024.json").then((r) => r.json()); } catch { return; }
+  let hist = null;
+  try {
+    [RESULTS, hist] = await Promise.all([
+      RESULTS || fetch("data/results-2024.json").then((r) => r.json()),
+      fetch(`data/history/${s.code}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+  } catch { return; }
   const el = $("#results-2024");
   const seat = el && RESULTS[s.code];
+  if (hist) for (const x of seat?.candidates || []) if (x[4] && hist.people[x[4]]) OTHERS.set(`dc:${x[4]}`, { name: x[0], record: dcRecord(x[4], hist) });
   if (!seat || !seat.candidates.length) return;
   const c = seat.candidates, total = c.reduce((a, x) => a + x[2], 0);
   const winner = c.find((x) => x[3]) || c[0];
   const green = c.findIndex((x) => /^green/i.test(x[1]));
   el.innerHTML = `<h2>General election, July 2024</h2>
     <p class="muted">${esc(party(winner[1]).short)} won the seat.${green >= 0 ? ` Greens came ${ordinal(green + 1)} with ${(100 * c[green][2] / total).toFixed(1)}%.` : ""}</p>
-    ${countPanel({ title: s.name, sub: dmy("2024-07-04"), ballots: total, candidates: c.map((x) => [x[0], x[1], x[2], x[3], 0]), ballot: seat.ballot, extra: `Majority ${fmtNum(c[0][2] - (c[1]?.[2] || 0))}` })}`;
+    ${countPanel({ title: s.name, sub: dmy("2024-07-04"), ballots: total, candidates: c.map((x) => [x[0], x[1], x[2], x[3], 0, OTHERS.has(`dc:${x[4]}`) ? `dc:${x[4]}` : null]), ballot: seat.ballot, extra: `Majority ${fmtNum(c[0][2] - (c[1]?.[2] || 0))}` })}`;
   el.hidden = false;
 }
 
@@ -969,7 +993,7 @@ function showCard(a, { arm = true } = {}) {
   card.removeAttribute("data-locked");
   card.innerHTML = historyCard(a.dataset.cand);
   const hc = card.querySelector(".hc");
-  if (arm && candByName(a.dataset.cand)?.record) {
+  if (arm && person(a.dataset.cand)?.record) {
     hc.insertAdjacentHTML("beforeend", `<div class="lock-hint"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="7" class="lock-track"/><circle cx="10" cy="10" r="7" class="lock-fill" style="animation-duration:${LOCK_MS}ms"/></svg>Keep the pointer here to pin this open</div>`);
     lockTimer = setTimeout(lockCard, LOCK_MS);
   }
@@ -998,7 +1022,7 @@ function openCount(hc, i, atOnce) {
   const open = hc.querySelector(".hc-row[data-active]");
   if (open && open.dataset.i === String(i)) return;
   const go = () => {
-    const c = candByName(hc.dataset.cand).record.contests[i];
+    const c = person(hc.dataset.cand).record.contests[i];
     hc.querySelectorAll(".hc-row[data-active]").forEach((x) => x.removeAttribute("data-active"));
     hc.querySelector(`.hc-row[data-i="${i}"]`).setAttribute("data-active", "");
     hc.querySelector(".ct-slot")?.remove();
