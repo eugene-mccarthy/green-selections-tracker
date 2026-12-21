@@ -396,3 +396,14 @@ a.hc-row:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px;
   border: 0; border-radius: 2px; background: none; color: var(--hc-muted); cursor: pointer; }
 .hc-close:hover { background: rgba(14, 26, 43, 0.08); color: var(--ink); }
 .hc-close:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; }
+
+/* Search suggestions */
+.find-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; max-height: 360px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+  background: #fff; color: var(--ink); border: 1px solid #9AA5A0; border-radius: var(--radius); box-shadow: 0 6px 20px rgba(14, 26, 43, 0.14); }
+.find-list [role=option] { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 12px; cursor: pointer; font-size: 15px; }
+.find-list [role=option] .stage { flex: none; font-size: 13px; color: var(--muted); }
+.find-list [role=option][aria-selected="true"] { background: #EEF6F1; box-shadow: inset 3px 0 0 var(--forest); }
+@media (hover: hover) { .find-list [role=option]:hover { background: #F4F5F8; } }
+.find-name strong { font-weight: 800; }
+.find-none { padding: 10px 12px; font-size: 14px; color: var(--muted); }
+.find:has(.find-list:not([hidden])) .find-msg { display: none; }

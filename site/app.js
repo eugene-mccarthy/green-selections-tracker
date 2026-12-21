@@ -613,11 +613,69 @@ $("#find").addEventListener("submit", async (e) => {
     seat = DATA.seats.find((s) => s.name.toLowerCase() === ql) || DATA.seats.find((s) => s.name.toLowerCase().startsWith(ql)) || DATA.seats.find((s) => s.name.toLowerCase().includes(ql));
     if (!seat) msg.textContent = "No constituency matches that.";
   }
-  if (!seat) return;
+  if (seat) goToSeat(seat);
+});
+function goToSeat(seat) {
   $("#find-q").value = "";
+  closeSuggestions();
   if (location.hash.startsWith("#/seat/") || location.hash.startsWith("#/suggest")) location.hash = `#/seat/${slugOf(seat.name)}`;
   else { selectSeat(seat.code); fitMap([seat.code]); $(".home-grid").scrollIntoView({ behavior: "smooth", block: "start" }); }
+}
+
+// Suggestions as you type a name: seats starting with it first, then a word starting with it,
+// then anywhere in the name. Arrow keys move through them, Enter picks one, Escape closes the list.
+// A postcode (anything with a digit) gets no suggestions: Enter looks it up.
+const findQ = $("#find-q"), findList = $("#find-list");
+let suggestions = [], active = -1;
+function matchSeats(q) {
+  const ql = q.toLowerCase(), word = new RegExp(`\\b${ql.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+  const rank = (s) => { const n = s.name.toLowerCase(); return n.startsWith(ql) ? 0 : word.test(s.name) ? 1 : n.includes(ql) ? 2 : 3; };
+  return DATA.seats.map((s) => [rank(s), s]).filter(([r]) => r < 3)
+    .sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 8).map(([, s]) => s);
+}
+function boldMatch(name, q) {
+  const i = name.toLowerCase().indexOf(q.toLowerCase());
+  return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<strong>${esc(name.slice(i, i + q.length))}</strong>${esc(name.slice(i + q.length))}`;
+}
+function closeSuggestions() {
+  suggestions = []; active = -1;
+  findList.hidden = true; findList.innerHTML = "";
+  findQ.setAttribute("aria-expanded", "false"); findQ.removeAttribute("aria-activedescendant");
+}
+function showSuggestions() {
+  const q = findQ.value.trim();
+  if (!DATA || q.length < 2 || /\d/.test(q)) return closeSuggestions();
+  suggestions = matchSeats(q); active = -1;
+  findQ.removeAttribute("aria-activedescendant");
+  if (!suggestions.length) {
+    findList.innerHTML = `<li class="find-none" role="presentation">No constituency matches that</li>`;
+  } else {
+    findList.innerHTML = suggestions.map((s, i) => `<li id="find-opt-${i}" role="option" aria-selected="false" data-i="${i}">
+      <span class="find-name">${boldMatch(s.name, q)}</span>${stage(s.status)}</li>`).join("");
+  }
+  findList.hidden = false; findQ.setAttribute("aria-expanded", "true");
+}
+function setActive(i) {
+  const opts = findList.querySelectorAll("[role=option]"); if (!opts.length) return;
+  active = (i + opts.length) % opts.length;
+  opts.forEach((o, j) => o.setAttribute("aria-selected", String(j === active)));
+  findQ.setAttribute("aria-activedescendant", opts[active].id);
+  opts[active].scrollIntoView({ block: "nearest" });
+}
+findQ.addEventListener("input", () => { $("#find-msg").textContent = ""; showSuggestions(); });
+findQ.addEventListener("focus", showSuggestions);
+findQ.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); if (findList.hidden) showSuggestions(); setActive(active + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active - 1); }
+  else if (e.key === "Escape" && !findList.hidden) { e.preventDefault(); closeSuggestions(); }
+  else if (e.key === "Enter" && active >= 0 && suggestions[active]) { e.preventDefault(); goToSeat(suggestions[active]); }
 });
+// pointerdown, not click, so the choice lands before the input loses focus
+findList.addEventListener("pointerdown", (e) => {
+  const li = e.target.closest("[role=option]"); if (!li) return;
+  e.preventDefault(); goToSeat(suggestions[+li.dataset.i]);
+});
+findQ.addEventListener("blur", () => setTimeout(closeSuggestions, 0));
 
 // ---------- Seat page ----------
 function candidateItem(x) {
