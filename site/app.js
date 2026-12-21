@@ -74,14 +74,18 @@ async function load() {
 // The Green local parties covering a seat, from the party's own local party finder. A party
 // covering only a sliver of the seat (under 5% of its people) is left out.
 let LOCAL = null;
+// Then the regional party, or for Wales the national party, the Wales Green Party.
 function localPartiesRow(code) {
   if (!LOCAL) return `<span data-local-parties="${code}" hidden></span>`;
-  const all = LOCAL[code] || [];
-  const list = all.filter((x) => x[2] >= 0.05);
-  if (!list.length) return "";
+  const { local = [], regions = [] } = LOCAL[code] || {};
+  const list = local.filter((x) => x[2] >= 0.05);
+  const link = (name, url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name));
   const one = list.length === 1;
-  const item = ([name, url, share]) => `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}${one ? "" : ` <span class="lp-share">${share >= 0.95 ? "almost all" : `about ${Math.round(share * 100)}%`}</span>`}</li>`;
-  return `<dt>${one ? "Local party" : "Local parties"}</dt><dd><ul class="lp">${list.map(item).join("")}</ul></dd>`;
+  const item = ([name, url, share]) => `<li>${link(name, url)}${one ? "" : ` <span class="lp-share">${share >= 0.95 ? "almost all" : `about ${Math.round(share * 100)}%`}</span>`}</li>`;
+  const wales = regions.filter(([name]) => /^wales\b/i.test(name)), england = regions.filter((r) => !wales.includes(r));
+  const regionRow = (label, rs) => (rs.length ? `<dt>${label}${rs.length > 1 ? "s" : ""}</dt><dd><ul class="lp">${rs.map(([n, u]) => `<li>${link(n, u)}</li>`).join("")}</ul></dd>` : "");
+  return (list.length ? `<dt>${one ? "Local party" : "Local parties"}</dt><dd><ul class="lp">${list.map(item).join("")}</ul></dd>` : "")
+    + regionRow("Regional party", england) + regionRow("National party", wales);
 }
 
 // ---------- Deadlines (UK time) ----------

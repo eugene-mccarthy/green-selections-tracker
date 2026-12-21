@@ -14,8 +14,12 @@ a party's share of a seat is roughly its share of the seat's people.
 Where the finder has no website for a party, the local party directory's link is used if one is
 given (a JSON list of {name, links: {website}}), matched by name.
 
-Writes site/data/local-parties.json: {gss: [[name, website, share], ...]}, largest share first.
-Only party names and websites are kept.
+Each local party belongs to one of the party's regions (Wales is a region in the party's data, but
+is the Wales Green Party, a national party: the site words it so).
+
+Writes site/data/local-parties.json: {gss: {"local": [[name, website, share], ...], "regions":
+[[name, website], ...]}}, local parties largest share first, regions in the order their local
+parties come. Only party names and websites are kept.
 """
 
 import ast
@@ -37,6 +41,18 @@ ONS = "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/"
 UA = {"User-Agent": "green-selections-tracker"}
 # One place in each of the party's regions in England and Wales, to learn the regions' ids.
 REGION_OUTCODES = ["SW1A", "BN1", "BS1", "CB1", "NG1", "B1", "M1", "NE1", "LS1", "CF10"]
+# Regional parties' websites, checked December 2026. The South East's (segreens.org.uk) didn't load.
+REGION_SITES = {
+    "London Green Party": "https://london.greenparty.org.uk/",
+    "South West Green Party": "https://southwest.greenparty.org.uk/",
+    "Eastern Green Party": "https://eastern.greenparty.org.uk/",
+    "East Midlands Green Party": "https://eastmidlands.greenparty.org.uk/",
+    "West Midlands Green Party": "https://westmidlands.greenparty.org.uk/",
+    "North West Green Party": "https://northwest.greenparty.org.uk/",
+    "North East Green Party": "https://northeast.greenparty.org.uk/",
+    "Yorkshire & Humber Green Party": "https://yorkshireandhumber.greenparty.org.uk/",
+    "Wales Green Party": "https://wales.greenparty.org.uk/",
+}
 
 
 def get(url, data=None, cache=None):
@@ -87,7 +103,8 @@ def local_party(postcode):
     for v in d.get("constituencies", {}).values():
         if v.get("detailedType") == "Local Party":
             contact = (v.get("contact") or [{}])[0]
-            return v["name"], (contact.get("website") or "").strip() or None, (v.get("parent") or {}).get("ID")
+            parent = v.get("parent") or {}
+            return v["name"], (contact.get("website") or "").strip() or None, parent.get("ID"), parent.get("Name")
     return None
 
 
@@ -119,15 +136,15 @@ def main(cache_dir=None, directory=None):
     seats = {s["code"] for s in json.load(open(os.path.join(ROOT, "site", "data", "data.json"), encoding="utf-8"))["seats"]}
 
     # 1. Every local party's boundary, region by region.
-    regions = set()
+    regions = {}
     for outcode in REGION_OUTCODES:
         pc = get(f"https://api.postcodes.io/random/postcodes?outcode={outcode}")["result"]["postcode"]
         found = local_party(pc)
         if found and found[2]:
-            regions.add(found[2])
+            regions[found[2]] = found[3]
         time.sleep(0.3)
     print(f"Regions: {len(regions)}")
-    shapes, names = [], []
+    shapes, names, region_of = [], [], {}
     for rid in sorted(regions):
         for part in get(f"{GP}regionalparty/{rid}/", cache=c(f"region-{rid}.json")):
             g = part["geojson"]
@@ -136,6 +153,7 @@ def main(cache_dir=None, directory=None):
             if not geom.is_empty:
                 shapes.append(geom)
                 names.append(part["name"].strip())
+                region_of[part["name"].strip()] = regions[rid]
         time.sleep(0.3)
     print(f"Local party areas: {len(shapes)} pieces, {len(set(names))} parties")
     tree = STRtree(shapes)
@@ -186,9 +204,11 @@ def main(cache_dir=None, directory=None):
     sites = {n: tidy_url(u) for n, u in sites.items()}
     print("No website:", ", ".join(sorted(n for n in inside if not sites.get(n))) or "none")
 
-    out = {gss: sorted(([n, sites.get(n), round(k / total[gss], 2)] for n, k in counts[gss].items()),
-                       key=lambda x: (-x[2], x[0]))
-           for gss in sorted(counts)}
+    out = {}
+    for gss in sorted(counts):
+        local = sorted(([n, sites.get(n), round(k / total[gss], 2)] for n, k in counts[gss].items()), key=lambda x: (-x[2], x[0]))
+        regs = list(dict.fromkeys(region_of[n] for n, _, share in local if share >= 0.05 or n == local[0][0]))
+        out[gss] = {"local": local, "regions": [[r, REGION_SITES.get(r)] for r in regs]}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     print(f"Local parties: {len(out)} of {len(seats)} seats, {len(inside)} parties")
